@@ -1,0 +1,57 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+
+# Rust / Cargo
+backend/target/
+**/target/
+*.rs.bk
+*.pdb
+
+# Node.js / Next.js / pnpm
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+.vercel/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Database backups & dumps
+infra/backups/
+*.sql.gz
+*.dump
+*.bak
+
+# Logs & temporary files
+*.log
+logs/
+tmp/
+temp/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

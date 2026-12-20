@@ -1,0 +1,15 @@
+# Orqio REST API (`/api/v1`)
+
+Interactive OpenAPI / Swagger UI is served at `/api/docs` and the OpenAPI 3.1 JSON schema at `/api/v1/openapi.json`.
+
+## Endpoint Groups
+
+- **Auth**: `GET /auth/setup-status`, `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/forgot-password`, `POST /auth/reset-password`
+- **Profiles**: `GET/POST /profiles`, `GET/PATCH/DELETE /profiles/:id`, `POST /profiles/:id/switch`, `GET/PATCH /profiles/:id/settings`, `GET/POST /profiles/:id/members`, `DELETE /profiles/:id/members/:user_id`, `GET /profiles/:id/export`, `POST /profiles/import`
+- **Email**: `GET /profiles/:id/integrations/email`, `POST /profiles/:id/integrations/email/google/connect`, `GET /integrations/email/google/callback`, `POST /profiles/:id/integrations/email/smtp`, `PATCH /profiles/:id/integrations/email/identity`, `POST /profiles/:id/integrations/email/disconnect/:provider`, `POST /profiles/:id/integrations/email/test`, `POST /profiles/:id/email/send`
+- **WhatsApp**: `GET /profiles/:id/integrations/whatsapp`, `POST /profiles/:id/integrations/whatsapp/connect`, `POST /profiles/:id/integrations/whatsapp/disconnect`, `POST /profiles/:id/integrations/whatsapp/test`, `POST /profiles/:id/integrations/whatsapp/sync-templates`, `POST /profiles/:id/whatsapp/send`, `GET/POST /webhooks/whatsapp`
+- **Contacts / CRM**: `GET/POST /profiles/:id/contacts`, `GET/PATCH/DELETE /profiles/:id/contacts/:contact_id`, `POST /profiles/:id/contacts/import`, `GET /profiles/:id/contacts/export`, `POST /profiles/:id/contacts/bulk`, `GET/POST /profiles/:id/lists`, `POST /profiles/:id/lists/:list_id/members/:contact_id`, `GET/POST /profiles/:id/tags`, `POST /profiles/:id/contacts/:contact_id/tags/:tag_id`, `GET/POST /profiles/:id/custom-fields`, `GET/POST /profiles/:id/suppressions`, `DELETE /profiles/:id/suppressions/:entry_id`
+- **Templates**: `GET/POST /profiles/:id/templates`, `PATCH/DELETE /profiles/:id/templates/:template_id`, `POST /profiles/:id/templates/:template_id/duplicate`, `POST /profiles/:id/templates/preview`, `POST /profiles/:id/templates/:template_id/test-send`, `POST /profiles/:id/templates/whatsapp`, `DELETE /profiles/:id/templates/whatsapp/:template_id`
+- **Campaigns**: `GET/POST /profiles/:id/campaigns`, `GET /profiles/:id/campaigns/:campaign_id/preflight`, `POST /profiles/:id/campaigns/:campaign_id/{start|pause|resume|cancel}`
+- **Automations**: `GET/POST /profiles/:id/automations`, `GET/PATCH/DELETE /profiles/:id/automations/:automation_id`, `POST /profiles/:id/automations/:automation_id/{duplicate|execute|pause|resume}`, `GET /profiles/:id/automations/runs`, `GET /profiles/:id/automations/runs/:run_id/steps`, `POST /profiles/:id/automations/trigger`
+- **System & Analytics**: `GET /system/health`, `GET /system/metrics`, `GET /profiles/:id/metrics`, `GET /system/activity`, `GET /system/jobs`, `GET /profiles/:id/jobs`, `POST /profiles/:id/jobs/:job_id/cancel`, `GET /profiles/:id/messages`, `GET/PATCH /system/settings`, `GET/POST /system/users`, `PATCH /system/users/:user_id`
