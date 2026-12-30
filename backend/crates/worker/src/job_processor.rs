@@ -267,12 +267,19 @@ async fn send_email_job(pool: &PgPool, config: &AppConfig, job: &JobRow) -> AppR
             .unwrap_or_default();
         let expires_at = creds.get("access_token").and_then(|(_, e)| *e);
         let refresh_token = creds.get("refresh_token").map(|(v, _)| v.clone());
+        let oauth = integration_repo::resolve_google_oauth_credentials(
+            pool,
+            &config.encryption_master_key,
+            &config.api_public_url,
+            job.profile_id,
+        )
+        .await?;
         let gmail_creds = GmailCredentials {
             access_token,
             refresh_token,
             expires_at,
-            client_id: config.google_oauth_client_id.clone(),
-            client_secret: config.google_oauth_client_secret.clone(),
+            client_id: oauth.client_id,
+            client_secret: oauth.client_secret,
             account_email: integration.account_identifier.clone(),
         };
         let provider = GmailProvider::new(gmail_creds, config.simulation_mode);

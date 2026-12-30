@@ -3,6 +3,7 @@ pub mod automations;
 pub mod campaigns;
 pub mod crm;
 pub mod integrations;
+pub mod places;
 pub mod profiles;
 pub mod system;
 pub mod templates;
@@ -89,6 +90,15 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             integrations::verify_whatsapp_webhook,
             integrations::receive_whatsapp_webhook
         ))
+        // Google Maps & Places Discovery
+        .routes(routes!(places::get_maps_integration))
+        .routes(routes!(places::connect_maps_integration))
+        .routes(routes!(places::disconnect_maps_integration))
+        .routes(routes!(places::test_maps_integration))
+        .routes(routes!(places::search_places))
+        .routes(routes!(places::list_places, places::clear_places))
+        .routes(routes!(places::import_places_to_contacts))
+        .routes(routes!(places::delete_place))
         // Contacts / CRM
         .routes(routes!(crm::list_contacts, crm::create_contact))
         .routes(routes!(

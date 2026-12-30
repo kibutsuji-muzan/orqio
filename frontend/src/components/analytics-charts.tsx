@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useId, useMemo } from "react";
+import { arc } from "d3-shape";
+import { motion } from "motion/react";
 import { AreaChart } from "@/components/charts/area-chart";
 import { Area } from "@/components/charts/area";
 import { LineChart } from "@/components/charts/line-chart";
@@ -152,4 +154,79 @@ export function DeliveryFunnelChart({
     );
   }
   return <FunnelChart data={stages} color="var(--chart-1)" layers={3} />;
+}
+
+export function DeliveryGaugeChart({
+  value,
+  label = "Success Rate",
+  size = 216,
+  thickness = 18,
+}: {
+  value: number;
+  label?: string;
+  size?: number;
+  thickness?: number;
+}) {
+  const gradId = useId().replace(/:/g, "");
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  const height = Math.round(size * 0.62);
+  const cx = size / 2;
+  const cy = height - 10;
+  const outerR = Math.min(size * 0.44, height - 16);
+  const innerR = outerR - thickness;
+
+  const { trackPath, fillPath } = useMemo(() => {
+    const startAngle = -Math.PI / 2;
+    const endAngle = Math.PI / 2;
+    const valueAngle = startAngle + (clamped / 100) * Math.PI;
+    const trackGen = arc<unknown>()
+      .innerRadius(innerR)
+      .outerRadius(outerR)
+      .startAngle(startAngle)
+      .endAngle(endAngle)
+      .cornerRadius(thickness / 2);
+
+    const fillGen = arc<unknown>()
+      .innerRadius(innerR)
+      .outerRadius(outerR)
+      .startAngle(startAngle)
+      .endAngle(valueAngle)
+      .cornerRadius(thickness / 2);
+
+    return {
+      trackPath: trackGen({}) || "",
+      fillPath: clamped > 0 ? fillGen({}) || "" : "",
+    };
+  }, [innerR, outerR, thickness, clamped]);
+
+  return (
+    <div className="relative flex flex-col items-center justify-center select-none">
+      <svg width={size} height={height} viewBox={`0 0 ${size} ${height}`} className="overflow-visible">
+        <defs>
+          <linearGradient id={`orqio-gauge-${gradId}`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#2563EB" />
+            <stop offset="100%" stopColor="#60A5FA" />
+          </linearGradient>
+        </defs>
+        <g transform={`translate(${cx}, ${cy})`}>
+          <path d={trackPath} fill="var(--chart-track, #ECEEF1)" />
+          {fillPath && (
+            <motion.path
+              d={fillPath}
+              fill={`url(#orqio-gauge-${gradId})`}
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            />
+          )}
+        </g>
+      </svg>
+      <div className="pointer-events-none absolute bottom-2 flex flex-col items-center text-center">
+        <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
+        <span className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums">
+          {clamped.toFixed(1)}%
+        </span>
+      </div>
+    </div>
+  );
 }

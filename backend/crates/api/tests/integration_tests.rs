@@ -30,9 +30,6 @@ fn test_config(db_url: String) -> Arc<AppConfig> {
         jwt_refresh_ttl_seconds: 3600,
         csrf_secret: "test_csrf_secret_key_at_least_32_bytes_long".into(),
         cookie_secure: false,
-        google_oauth_client_id: None,
-        google_oauth_client_secret: None,
-        google_oauth_redirect_uri: "http://localhost:8080/api/v1/integrations/email/google/callback".into(),
         worker_concurrency: 4,
         worker_poll_interval_ms: 100,
         worker_default_profile_concurrency: 4,
@@ -49,11 +46,15 @@ async fn setup_app() -> (axum::Router, sqlx::PgPool, Arc<AppConfig>) {
 
     // Clean tables for deterministic test run
     sqlx::query(
-        "TRUNCATE users, profiles, audit_logs, webhook_events, oauth_states, password_reset_tokens, refresh_tokens RESTART IDENTITY CASCADE",
+        "TRUNCATE users, profiles, audit_logs, webhook_events, oauth_states, password_reset_tokens, refresh_tokens, system_secrets RESTART IDENTITY CASCADE",
     )
     .execute(&pool)
     .await
     .expect("truncate test db");
+    sqlx::query("UPDATE system_settings SET provider_config_json = '{}'::jsonb WHERE id = 1")
+        .execute(&pool)
+        .await
+        .expect("reset system settings");
 
     let state = AppState {
         pool: pool.clone(),
@@ -663,4 +664,186 @@ async fn test_campaigns_suppression_wait_steps_and_queue_recovery() {
     assert_eq!(live_run["status"], "waiting");
     assert_eq!(live_run["current_step_key"], "done");
     let _ = pid_uuid;
+}
+
+#[tokio::test]
+async fn test_google_maps_places_discovery_isolation_and_crm_import() {
+    let (app, _pool, _cfg) = setup_app().await;
+
+    let (_st, reg) = req_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({
+            "email": "maps-admin@example.com",
+            "password": "StrongPassword!123",
+            "full_name": "Maps Admin"
+        })),
+    )
+    .await;
+    let token = reg["access_token"].as_str().unwrap().to_string();
+
+    let (_, p1) = req_json(
+        &app,
+        Method::POST,
+        "/api/v1/profiles",
+        Some(&token),
+        Some(json!({ "name": "Places Profile A", "timezone": "UTC" })),
+    )
+    .await;
+    let pid1 = p1["id"].as_str().unwrap();
+
+    let (_, p2) = req_json(
+        &app,
+        Method::POST,
+        "/api/v1/profiles",
+        Some(&token),
+        Some(json!({ "name": "Places Profile B", "timezone": "UTC" })),
+    )
+    .await;
+    let pid2 = p2["id"].as_str().unwrap();
+
+    // Connect & test Maps integration on Profile A (simulation mode fallback)
+    let (st, conn) = req_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/profiles/{pid1}/integrations/maps/connect"),
+        Some(&token),
+        Some(json!({
+            "display_label": "Austin Lead Radar",
+            "default_location": "Austin, TX",
+            "default_radius_meters": 5000,
+            "is_enabled": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(conn["channel"], "maps");
+    assert_eq!(conn["provider"], "google_maps");
+
+    let (st, tested) = req_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/profiles/{pid1}/integrations/maps/test"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(tested["ok"], true);
+
+    // Search categorized businesses for Profile A
+    let (st, searched) = req_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/profiles/{pid1}/places/search"),
+        Some(&token),
+        Some(json!({
+            "query": "dental and espresso Austin",
+            "enrich_emails": true,
+            "max_results": 10
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let found_items = searched["items"].as_array().unwrap();
+    assert!(!found_items.is_empty());
+    assert!(!searched["categories"].as_array().unwrap().is_empty());
+
+    // Profile B must not see Profile A's discovered places
+    let (st, p2_places) = req_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/profiles/{pid2}/places"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(p2_places["total"], 0);
+
+    // Import first two places into Profile A CRM with category tags + list
+    let place_ids: Vec<&str> = found_items
+        .iter()
+        .take(2)
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    let (st, imported) = req_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/profiles/{pid1}/places/import-contacts"),
+        Some(&token),
+        Some(json!({
+            "place_ids": place_ids,
+            "list_name": "Austin Maps Leads",
+            "tag_by_category": true,
+            "email_opt_in": true,
+            "whatsapp_opt_in": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(imported["imported"], 2);
+    assert!(imported["list_id"].is_string());
+
+    // Verify contacts exist in Profile A and remain isolated from Profile B
+    let (_, c1) = req_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/profiles/{pid1}/contacts"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(c1["total"], 2);
+
+    // Profile B must remain clean
+    let (_, c2) = req_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/profiles/{pid2}/contacts"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(c2["total"], 0);
+
+    // Global Settings: verify encrypted system secrets + provider config without leaking plaintext
+    let (st, sys_updated) = req_json(
+        &app,
+        Method::PATCH,
+        "/api/v1/system/settings",
+        Some(&token),
+        Some(json!({
+            "provider_config_json": {
+                "google_oauth_client_id": "global-client-id.apps.googleusercontent.com",
+                "google_maps_js_api_key": "AIzaSyBrowserMapTileKey"
+            },
+            "provider_secrets": {
+                "google_oauth_client_secret": "GOCSPX-super-secret-oauth-value",
+                "google_places_api_key": "AIzaSyServerPlacesSecretValue"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let dumped = sys_updated.to_string();
+    assert!(!dumped.contains("GOCSPX-super-secret-oauth-value"));
+    assert!(!dumped.contains("AIzaSyServerPlacesSecretValue"));
+    let configured = sys_updated["configured_secrets"].as_array().unwrap();
+    assert!(configured.iter().any(|v| v == "google_oauth_client_secret"));
+    assert!(configured.iter().any(|v| v == "google_places_api_key"));
+
+    // Verify GET /places returns global maps_js_api_key fallback when profile has none set
+    let (st, p2_places_after) = req_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/profiles/{pid2}/places"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(p2_places_after["maps_js_api_key"], "AIzaSyBrowserMapTileKey");
 }

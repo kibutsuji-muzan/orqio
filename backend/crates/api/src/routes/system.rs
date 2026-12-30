@@ -16,8 +16,14 @@ use orqio_db::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+const ALLOWED_SYSTEM_SECRET_KEYS: &[&str] = &[
+    "google_oauth_client_secret",
+    "google_places_api_key",
+];
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SystemHealthResponse {
@@ -46,6 +52,14 @@ pub struct JobsQuery {
     pub limit: Option<i64>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SystemSettingsResponse {
+    #[serde(flatten)]
+    pub settings: SystemSettingsDto,
+    pub configured_secrets: Vec<String>,
+    pub default_google_oauth_redirect_uri: String,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateSystemSettingsRequest {
     pub app_name: Option<String>,
@@ -55,6 +69,9 @@ pub struct UpdateSystemSettingsRequest {
     pub default_email_provider: Option<String>,
     pub rate_limits_json: Option<Value>,
     pub auth_settings_json: Option<Value>,
+    pub provider_config_json: Option<Value>,
+    pub provider_secrets: Option<HashMap<String, String>>,
+    pub clear_secrets: Option<Vec<String>>,
     pub data_retention_days: Option<i32>,
     pub backup_settings_json: Option<Value>,
     pub maintenance_mode: Option<bool>,
@@ -243,23 +260,32 @@ pub async fn profile_messages(
 #[utoipa::path(
     get,
     path = "/system/settings",
-    responses((status = 200, body = SystemSettingsDto)),
+    responses((status = 200, body = SystemSettingsResponse)),
     security(("bearer_auth" = [])),
     tag = "System"
 )]
 pub async fn get_settings(
     State(state): State<AppState>,
     auth: AuthUser,
-) -> Result<Json<SystemSettingsDto>, ApiError> {
+) -> Result<Json<SystemSettingsResponse>, ApiError> {
     auth.require_global_admin()?;
-    Ok(Json(queue_repo::get_system_settings(&state.pool).await?))
+    let settings = queue_repo::get_system_settings(&state.pool).await?;
+    let configured_secrets = queue_repo::list_stored_system_secret_keys(&state.pool).await?;
+    Ok(Json(SystemSettingsResponse {
+        settings,
+        configured_secrets,
+        default_google_oauth_redirect_uri: format!(
+            "{}/api/v1/integrations/email/google/callback",
+            state.config.api_public_url.trim_end_matches('/')
+        ),
+    }))
 }
 
 #[utoipa::path(
     patch,
     path = "/system/settings",
     request_body = UpdateSystemSettingsRequest,
-    responses((status = 200, body = SystemSettingsDto)),
+    responses((status = 200, body = SystemSettingsResponse)),
     security(("bearer_auth" = [])),
     tag = "System"
 )]
@@ -267,7 +293,7 @@ pub async fn update_settings(
     State(state): State<AppState>,
     auth: AuthUser,
     Json(req): Json<UpdateSystemSettingsRequest>,
-) -> Result<Json<SystemSettingsDto>, ApiError> {
+) -> Result<Json<SystemSettingsResponse>, ApiError> {
     auth.require_global_admin()?;
     let updated = queue_repo::update_system_settings(
         &state.pool,
@@ -278,11 +304,41 @@ pub async fn update_settings(
         req.default_email_provider.as_deref(),
         req.rate_limits_json,
         req.auth_settings_json,
+        req.provider_config_json,
         req.data_retention_days,
         req.backup_settings_json,
         req.maintenance_mode,
     )
     .await?;
+
+    let mut updated_secret_keys = Vec::new();
+    if let Some(secrets) = req.provider_secrets {
+        for (k, v) in secrets {
+            if ALLOWED_SYSTEM_SECRET_KEYS.contains(&k.as_str()) {
+                let trimmed = v.trim();
+                if !trimmed.is_empty() {
+                    queue_repo::store_system_secret(
+                        &state.pool,
+                        &state.config.encryption_master_key,
+                        &k,
+                        trimmed,
+                    )
+                    .await?;
+                    updated_secret_keys.push(k);
+                }
+            }
+        }
+    }
+    if let Some(clear_keys) = req.clear_secrets {
+        for k in clear_keys {
+            if ALLOWED_SYSTEM_SECRET_KEYS.contains(&k.as_str()) {
+                queue_repo::delete_system_secret(&state.pool, &k).await?;
+                updated_secret_keys.push(format!("cleared:{k}"));
+            }
+        }
+    }
+
+    let configured_secrets = queue_repo::list_stored_system_secret_keys(&state.pool).await?;
     let _ = queue_repo::write_audit_log(
         &state.pool,
         Some(auth.user_id),
@@ -290,11 +346,18 @@ pub async fn update_settings(
         "system.settings_update",
         "system_settings",
         Some("1"),
-        json!({}),
+        json!({ "updated_secret_keys": updated_secret_keys }),
         auth.ip_address.as_deref(),
     )
     .await;
-    Ok(Json(updated))
+    Ok(Json(SystemSettingsResponse {
+        settings: updated,
+        configured_secrets,
+        default_google_oauth_redirect_uri: format!(
+            "{}/api/v1/integrations/email/google/callback",
+            state.config.api_public_url.trim_end_matches('/')
+        ),
+    }))
 }
 
 #[utoipa::path(

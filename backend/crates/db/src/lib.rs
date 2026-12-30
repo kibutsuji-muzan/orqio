@@ -3,6 +3,7 @@ pub mod automation_repo;
 pub mod campaign_repo;
 pub mod crm_repo;
 pub mod integration_repo;
+pub mod places_repo;
 pub mod profile_repo;
 pub mod queue_repo;
 pub mod template_repo;

@@ -29,6 +29,9 @@ export default function EmailIntegrationPage({
   const [gSenderEmail, setGSenderEmail] = useState("");
   const [gReplyTo, setGReplyTo] = useState("");
   const [gSignature, setGSignature] = useState("");
+  const [gOAuthClientId, setGOAuthClientId] = useState("");
+  const [gOAuthClientSecret, setGOAuthClientSecret] = useState("");
+  const [gOAuthRedirectUri, setGOAuthRedirectUri] = useState("");
   const [testTo, setTestTo] = useState("");
 
   // SMTP form
@@ -60,6 +63,8 @@ export default function EmailIntegrationPage({
         setGSenderEmail(String(gmail.config_json.sender_email || gmail.account_identifier || ""));
         setGReplyTo(String(gmail.config_json.reply_to_email || ""));
         setGSignature(String(gmail.config_json.signature || ""));
+        setGOAuthClientId(String(gmail.config_json.oauth_client_id || ""));
+        setGOAuthRedirectUri(String(gmail.config_json.oauth_redirect_uri || ""));
       }
       const smtp = list.find((i) => i.provider === "smtp");
       if (smtp) {
@@ -91,6 +96,8 @@ export default function EmailIntegrationPage({
           setGSenderEmail(String(g.config_json.sender_email || g.account_identifier || ""));
           setGReplyTo(String(g.config_json.reply_to_email || ""));
           setGSignature(String(g.config_json.signature || ""));
+          setGOAuthClientId(String(g.config_json.oauth_client_id || ""));
+          setGOAuthRedirectUri(String(g.config_json.oauth_redirect_uri || ""));
         }
         const s = list.find((i) => i.provider === "smtp");
         if (s) {
@@ -125,6 +132,9 @@ export default function EmailIntegrationPage({
         sender_email: gSenderEmail || undefined,
         reply_to_email: gReplyTo || undefined,
         signature: gSignature || undefined,
+        oauth_client_id: gOAuthClientId.trim() || undefined,
+        oauth_client_secret: gOAuthClientSecret.trim() || undefined,
+        oauth_redirect_uri: gOAuthRedirectUri.trim() || undefined,
         simulated_email: gSenderEmail || undefined,
         redirect_after: window.location.href,
       });
@@ -328,6 +338,55 @@ export default function EmailIntegrationPage({
                     value={gSignature}
                     onChange={(e) => setGSignature(e.target.value)}
                   />
+                </div>
+
+                <div className="rounded-lg border border-border/80 bg-muted/20 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold">
+                        Per-Profile OAuth Client Override (Optional)
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Leave blank to use the Google OAuth credentials saved in Global Settings.
+                      </p>
+                    </div>
+                    {Boolean(gmail?.config_json?.has_oauth_client_secret) && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Encrypted Secret Stored
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">OAuth Client ID</Label>
+                      <Input
+                        placeholder="Optional profile-specific Google Client ID"
+                        value={gOAuthClientId}
+                        onChange={(e) => setGOAuthClientId(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">OAuth Client Secret</Label>
+                      <Input
+                        type="password"
+                        placeholder={
+                          gmail?.config_json?.has_oauth_client_secret
+                            ? "Leave blank to keep stored secret"
+                            : "Optional profile-specific Client Secret"
+                        }
+                        value={gOAuthClientSecret}
+                        onChange={(e) => setGOAuthClientSecret(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1 md:col-span-2">
+                      <Label className="text-xs">Custom Redirect URI (optional)</Label>
+                      <Input
+                        placeholder="Defaults to Global Settings redirect URI"
+                        value={gOAuthRedirectUri}
+                        onChange={(e) => setGOAuthRedirectUri(e.target.value)}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">

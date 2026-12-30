@@ -34,6 +34,12 @@ pub struct GoogleConnectRequest {
     pub reply_to_email: Option<String>,
     pub signature: Option<String>,
     pub redirect_after: Option<String>,
+    /// Optional per-profile Google OAuth 2.0 Client ID (falls back to Global Settings)
+    pub oauth_client_id: Option<String>,
+    /// Optional per-profile Google OAuth 2.0 Client Secret (encrypted per profile; falls back to Global Settings)
+    pub oauth_client_secret: Option<String>,
+    /// Optional per-profile Google OAuth Redirect URI
+    pub oauth_redirect_uri: Option<String>,
     /// Optional simulated account email when SIMULATION_MODE=true and no Google OAuth client is configured
     pub simulated_email: Option<String>,
 }
@@ -193,12 +199,71 @@ pub async fn connect_google_email(
     if let Some(v) = &req.signature {
         cfg.insert("signature".into(), json!(v));
     }
+    if let Some(cid) = req.oauth_client_id.as_deref().map(str::trim) {
+        if cid.is_empty() {
+            cfg.remove("oauth_client_id");
+        } else {
+            cfg.insert("oauth_client_id".into(), json!(cid));
+        }
+    }
+    if let Some(redir) = req.oauth_redirect_uri.as_deref().map(str::trim) {
+        if redir.is_empty() {
+            cfg.remove("oauth_redirect_uri");
+        } else {
+            cfg.insert("oauth_redirect_uri".into(), json!(redir));
+        }
+    }
+    if req
+        .oauth_client_secret
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|s| !s.is_empty())
+    {
+        cfg.insert("has_oauth_client_secret".into(), json!(true));
+    }
+
+    // Store per-profile OAuth override secret encrypted before checking resolution
+    if let Some(secret) = req
+        .oauth_client_secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let pending_integ = integration_repo::upsert_integration(
+            &state.pool,
+            id,
+            "email",
+            "gmail",
+            false,
+            "pending",
+            req.sender_name.as_deref(),
+            req.sender_email.as_deref(),
+            Value::Object(cfg.clone()),
+        )
+        .await?;
+        integration_repo::store_encrypted_credential(
+            &state.pool,
+            &state.config.encryption_master_key,
+            id,
+            pending_integ.id,
+            "oauth_client_secret",
+            secret,
+            None,
+        )
+        .await?;
+    }
+
+    // Resolve profile-level override first, then Global Settings
+    let oauth = integration_repo::resolve_google_oauth_credentials(
+        &state.pool,
+        &state.config.encryption_master_key,
+        &state.config.api_public_url,
+        id,
+    )
+    .await?;
 
     // If OAuth client credentials exist, generate real Google OAuth URL
-    if let (Some(client_id), Some(_)) = (
-        state.config.google_oauth_client_id.as_deref(),
-        state.config.google_oauth_client_secret.as_deref(),
-    ) {
+    if let (Some(client_id), Some(_)) = (oauth.client_id.as_deref(), oauth.client_secret.as_deref()) {
         integration_repo::upsert_integration(
             &state.pool,
             id,
@@ -226,7 +291,7 @@ pub async fn connect_google_email(
 
         let url = build_google_auth_url(
             client_id,
-            &state.config.google_oauth_redirect_uri,
+            &oauth.redirect_uri,
             &state_tok,
         )?;
         return Ok(Json(GoogleConnectResponse {
@@ -296,7 +361,7 @@ pub async fn connect_google_email(
     }
 
     Err(ApiError(AppError::Config(
-        "GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET are not configured on this server".into(),
+        "Google OAuth Client ID and Client Secret are not configured. Set them in Global Settings or Profile Email Integration.".into(),
     )))
 }
 
@@ -326,19 +391,25 @@ pub async fn google_oauth_callback(
         .ok_or_else(|| ApiError(AppError::Validation("Missing OAuth code".into())))?;
 
     let oauth_state = auth_repo::consume_oauth_state(&state.pool, &state_tok).await?;
-    let (Some(client_id), Some(client_secret)) = (
-        state.config.google_oauth_client_id.as_deref(),
-        state.config.google_oauth_client_secret.as_deref(),
-    ) else {
+    let oauth = integration_repo::resolve_google_oauth_credentials(
+        &state.pool,
+        &state.config.encryption_master_key,
+        &state.config.api_public_url,
+        oauth_state.profile_id,
+    )
+    .await?;
+    let (Some(client_id), Some(client_secret)) =
+        (oauth.client_id.as_deref(), oauth.client_secret.as_deref())
+    else {
         return Err(ApiError(AppError::Config(
-            "Google OAuth credentials missing".into(),
+            "Google OAuth credentials missing. Configure them in Global Settings or Profile Email Integration.".into(),
         )));
     };
 
     let tok = exchange_google_code(
         client_id,
         client_secret,
-        &state.config.google_oauth_redirect_uri,
+        &oauth.redirect_uri,
         &code,
     )
     .await?;
@@ -592,13 +663,20 @@ pub async fn test_email_integration(
     .await?;
 
     let test_res = if integ.provider == "gmail" {
+        let oauth = integration_repo::resolve_google_oauth_credentials(
+            &state.pool,
+            &state.config.encryption_master_key,
+            &state.config.api_public_url,
+            id,
+        )
+        .await?;
         let provider = GmailProvider::new(
             GmailCredentials {
                 access_token: creds.get("access_token").map(|(v, _)| v.clone()).unwrap_or_default(),
                 refresh_token: creds.get("refresh_token").map(|(v, _)| v.clone()),
                 expires_at: creds.get("access_token").and_then(|(_, e)| *e),
-                client_id: state.config.google_oauth_client_id.clone(),
-                client_secret: state.config.google_oauth_client_secret.clone(),
+                client_id: oauth.client_id,
+                client_secret: oauth.client_secret,
                 account_email: integ.account_identifier.clone(),
             },
             state.config.simulation_mode,

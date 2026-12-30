@@ -17,9 +17,6 @@ pub struct AppConfig {
     pub jwt_refresh_ttl_seconds: i64,
     pub csrf_secret: String,
     pub cookie_secure: bool,
-    pub google_oauth_client_id: Option<String>,
-    pub google_oauth_client_secret: Option<String>,
-    pub google_oauth_redirect_uri: String,
     pub worker_concurrency: usize,
     pub worker_poll_interval_ms: u64,
     pub worker_default_profile_concurrency: i64,
@@ -80,15 +77,6 @@ impl AppConfig {
             cookie_secure: env::var("COOKIE_SECURE")
                 .map(|v| v == "true" || v == "1")
                 .unwrap_or(false),
-            google_oauth_client_id: env::var("GOOGLE_OAUTH_CLIENT_ID")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            google_oauth_client_secret: env::var("GOOGLE_OAUTH_CLIENT_SECRET")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            google_oauth_redirect_uri: env::var("GOOGLE_OAUTH_REDIRECT_URI").unwrap_or_else(|_| {
-                "http://localhost:8080/api/v1/integrations/email/google/callback".into()
-            }),
             worker_concurrency: env::var("WORKER_CONCURRENCY")
                 .ok()
                 .and_then(|v| v.parse().ok())

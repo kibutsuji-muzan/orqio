@@ -1,6 +1,7 @@
 use crate::{begin_admin_tx, begin_profile_tx, map_db_err};
 use chrono::{DateTime, Utc};
 use orqio_core::{
+    crypto::{decrypt_secret, encrypt_secret},
     models::{MessageDto, MessageJobDto},
     AppError, AppResult,
 };
@@ -626,6 +627,7 @@ pub struct SystemSettingsDto {
     pub default_email_provider: String,
     pub rate_limits_json: Value,
     pub auth_settings_json: Value,
+    pub provider_config_json: Value,
     pub data_retention_days: i32,
     pub backup_settings_json: Value,
     pub maintenance_mode: bool,
@@ -636,7 +638,7 @@ pub async fn get_system_settings(pool: &PgPool) -> AppResult<SystemSettingsDto> 
     sqlx::query_as::<_, SystemSettingsDto>(
         r#"
         SELECT app_name, branding_json, public_url, default_timezone, default_locale,
-               default_email_provider, rate_limits_json, auth_settings_json,
+               default_email_provider, rate_limits_json, auth_settings_json, provider_config_json,
                data_retention_days, backup_settings_json, maintenance_mode, updated_at
         FROM system_settings WHERE id = 1
         "#,
@@ -646,6 +648,7 @@ pub async fn get_system_settings(pool: &PgPool) -> AppResult<SystemSettingsDto> 
     .map_err(map_db_err)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn update_system_settings(
     pool: &PgPool,
     app_name: Option<&str>,
@@ -655,6 +658,7 @@ pub async fn update_system_settings(
     default_email_provider: Option<&str>,
     rate_limits_json: Option<Value>,
     auth_settings_json: Option<Value>,
+    provider_config_json: Option<Value>,
     data_retention_days: Option<i32>,
     backup_settings_json: Option<Value>,
     maintenance_mode: Option<bool>,
@@ -669,13 +673,14 @@ pub async fn update_system_settings(
             default_email_provider = COALESCE($5, default_email_provider),
             rate_limits_json = COALESCE($6, rate_limits_json),
             auth_settings_json = COALESCE($7, auth_settings_json),
-            data_retention_days = COALESCE($8, data_retention_days),
-            backup_settings_json = COALESCE($9, backup_settings_json),
-            maintenance_mode = COALESCE($10, maintenance_mode),
+            provider_config_json = COALESCE($8, provider_config_json),
+            data_retention_days = COALESCE($9, data_retention_days),
+            backup_settings_json = COALESCE($10, backup_settings_json),
+            maintenance_mode = COALESCE($11, maintenance_mode),
             updated_at = NOW()
         WHERE id = 1
         RETURNING app_name, branding_json, public_url, default_timezone, default_locale,
-                  default_email_provider, rate_limits_json, auth_settings_json,
+                  default_email_provider, rate_limits_json, auth_settings_json, provider_config_json,
                   data_retention_days, backup_settings_json, maintenance_mode, updated_at
         "#,
     )
@@ -686,12 +691,74 @@ pub async fn update_system_settings(
     .bind(default_email_provider)
     .bind(rate_limits_json)
     .bind(auth_settings_json)
+    .bind(provider_config_json)
     .bind(data_retention_days)
     .bind(backup_settings_json)
     .bind(maintenance_mode)
     .fetch_one(pool)
     .await
     .map_err(map_db_err)
+}
+
+pub async fn store_system_secret(
+    pool: &PgPool,
+    master_key: &[u8; 32],
+    secret_key: &str,
+    plaintext: &str,
+) -> AppResult<()> {
+    let (ciphertext, nonce) = encrypt_secret(master_key, plaintext)?;
+    sqlx::query(
+        r#"
+        INSERT INTO system_secrets (secret_key, ciphertext, nonce, key_version, rotated_at)
+        VALUES ($1, $2, $3, 1, NOW())
+        ON CONFLICT (secret_key) DO UPDATE
+        SET ciphertext = EXCLUDED.ciphertext,
+            nonce = EXCLUDED.nonce,
+            rotated_at = NOW()
+        "#,
+    )
+    .bind(secret_key)
+    .bind(ciphertext)
+    .bind(nonce)
+    .execute(pool)
+    .await
+    .map_err(map_db_err)?;
+    Ok(())
+}
+
+pub async fn load_system_secret(
+    pool: &PgPool,
+    master_key: &[u8; 32],
+    secret_key: &str,
+) -> AppResult<Option<String>> {
+    let row: Option<(Vec<u8>, Vec<u8>)> =
+        sqlx::query_as("SELECT ciphertext, nonce FROM system_secrets WHERE secret_key = $1")
+            .bind(secret_key)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_err)?;
+    match row {
+        Some((ct, nonce)) => Ok(Some(decrypt_secret(master_key, &ct, &nonce)?)),
+        None => Ok(None),
+    }
+}
+
+pub async fn delete_system_secret(pool: &PgPool, secret_key: &str) -> AppResult<()> {
+    sqlx::query("DELETE FROM system_secrets WHERE secret_key = $1")
+        .bind(secret_key)
+        .execute(pool)
+        .await
+        .map_err(map_db_err)?;
+    Ok(())
+}
+
+pub async fn list_stored_system_secret_keys(pool: &PgPool) -> AppResult<Vec<String>> {
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT secret_key FROM system_secrets ORDER BY secret_key ASC")
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_err)?;
+    Ok(rows.into_iter().map(|r| r.0).collect())
 }
 
 pub async fn upsert_worker_heartbeat(

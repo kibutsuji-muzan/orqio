@@ -9,11 +9,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Database, Save } from "lucide-react";
+import { Database, KeyRound, Save, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
 export default function GlobalSettingsPage() {
   const [settings, setSettings] = useState<SystemSettings | null>(null);
   const [backups, setBackups] = useState<BackupFile[]>([]);
+  const [googleOAuthClientSecret, setGoogleOAuthClientSecret] = useState("");
+  const [googlePlacesApiKey, setGooglePlacesApiKey] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -49,6 +52,14 @@ export default function GlobalSettingsPage() {
     setMsg(null);
     setErr(null);
     try {
+      const providerSecrets: Record<string, string> = {};
+      if (googleOAuthClientSecret.trim()) {
+        providerSecrets.google_oauth_client_secret = googleOAuthClientSecret.trim();
+      }
+      if (googlePlacesApiKey.trim()) {
+        providerSecrets.google_places_api_key = googlePlacesApiKey.trim();
+      }
+
       const updated = await api.updateSystemSettings({
         app_name: settings.app_name,
         public_url: settings.public_url,
@@ -58,9 +69,13 @@ export default function GlobalSettingsPage() {
         data_retention_days: Number(settings.data_retention_days),
         maintenance_mode: settings.maintenance_mode,
         auth_settings_json: settings.auth_settings_json,
+        provider_config_json: settings.provider_config_json ?? {},
+        provider_secrets: Object.keys(providerSecrets).length > 0 ? providerSecrets : undefined,
       });
       setSettings(updated);
-      setMsg("Global settings saved.");
+      setGoogleOAuthClientSecret("");
+      setGooglePlacesApiKey("");
+      setMsg("Global settings and encrypted provider credentials saved.");
     } catch (e) {
       setErr(e instanceof ApiClientError ? e.message : "Failed to save settings");
     } finally {
@@ -195,6 +210,158 @@ export default function GlobalSettingsPage() {
                     checked={settings.maintenance_mode}
                     onCheckedChange={(v) => setSettings({ ...settings, maintenance_mode: v })}
                   />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-emerald-500" />
+                  Provider API Keys &amp; OAuth Secrets
+                </CardTitle>
+                <CardDescription>
+                  Enter API keys and OAuth secrets here instead of <code>.env</code>. Secrets are encrypted at rest with AES-256-GCM and never returned to the browser. Individual profiles can override these defaults.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Google OAuth 2.0 (Gmail Default Credentials)
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <Label>Google OAuth Client ID</Label>
+                      <Input
+                        placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                        value={String(settings.provider_config_json?.google_oauth_client_id || "")}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            provider_config_json: {
+                              ...(settings.provider_config_json ?? {}),
+                              google_oauth_client_id: e.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label>Google OAuth Client Secret</Label>
+                        {settings.configured_secrets?.includes("google_oauth_client_secret") && (
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="secondary" className="text-[10px]">
+                              Encrypted Secret Stored
+                            </Badge>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const updated = await api.updateSystemSettings({
+                                  clear_secrets: ["google_oauth_client_secret"],
+                                });
+                                setSettings(updated);
+                                setMsg("Cleared stored Google OAuth Client Secret.");
+                              }}
+                              className="text-[11px] text-rose-500 hover:underline inline-flex items-center gap-0.5"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Clear
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <Input
+                        type="password"
+                        value={googleOAuthClientSecret}
+                        onChange={(e) => setGoogleOAuthClientSecret(e.target.value)}
+                        placeholder={
+                          settings.configured_secrets?.includes("google_oauth_client_secret")
+                            ? "Leave blank to keep existing encrypted secret"
+                            : "GOCSPX-..."
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1.5 md:col-span-2">
+                      <Label>Google OAuth Redirect URI</Label>
+                      <Input
+                        placeholder={
+                          settings.default_google_oauth_redirect_uri ||
+                          "http://localhost:8080/api/v1/integrations/email/google/callback"
+                        }
+                        value={String(settings.provider_config_json?.google_oauth_redirect_uri || "")}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            provider_config_json: {
+                              ...(settings.provider_config_json ?? {}),
+                              google_oauth_redirect_uri: e.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 border-t border-border pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Google Maps &amp; Places API (Default Credentials)
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label>Google Places API Key (Server-side)</Label>
+                        {settings.configured_secrets?.includes("google_places_api_key") && (
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="secondary" className="text-[10px]">
+                              Encrypted Key Stored
+                            </Badge>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const updated = await api.updateSystemSettings({
+                                  clear_secrets: ["google_places_api_key"],
+                                });
+                                setSettings(updated);
+                                setMsg("Cleared stored Google Places API Key.");
+                              }}
+                              className="text-[11px] text-rose-500 hover:underline inline-flex items-center gap-0.5"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Clear
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <Input
+                        type="password"
+                        value={googlePlacesApiKey}
+                        onChange={(e) => setGooglePlacesApiKey(e.target.value)}
+                        placeholder={
+                          settings.configured_secrets?.includes("google_places_api_key")
+                            ? "Leave blank to keep existing encrypted key"
+                            : "AIza... (Places API New)"
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Maps JavaScript API Key (Optional Map Tiles)</Label>
+                      <Input
+                        value={String(settings.provider_config_json?.google_maps_js_api_key || "")}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            provider_config_json: {
+                              ...(settings.provider_config_json ?? {}),
+                              google_maps_js_api_key: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="Optional HTTP-referrer restricted Maps JS key"
+                      />
+                    </div>
+                  </div>
                 </div>
               </CardContent>
             </Card>

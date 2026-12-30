@@ -14,13 +14,16 @@ import type {
   CustomFieldDef,
   EmailTemplate,
   GlobalMetrics,
+  ImportPlacesContactsResponse,
   Integration,
   MessageJob,
   MessageRecord,
+  PlacesListResponse,
   Profile,
   ProfileMember,
   ProfileMetrics,
   ProfileSettings,
+  SearchPlacesResponse,
   SetupStatusResponse,
   SuppressionEntry,
   SystemHealth,
@@ -239,6 +242,9 @@ export const api = {
       reply_to_email?: string;
       signature?: string;
       redirect_after?: string;
+      oauth_client_id?: string;
+      oauth_client_secret?: string;
+      oauth_redirect_uri?: string;
       simulated_email?: string;
     }
   ) =>
@@ -595,7 +601,12 @@ export const api = {
       `/profiles/${id}/messages${channel ? `?channel=${channel}` : ""}`
     ),
   getSystemSettings: () => apiFetch<SystemSettings>("/system/settings"),
-  updateSystemSettings: (payload: Partial<SystemSettings>) =>
+  updateSystemSettings: (
+    payload: Partial<SystemSettings> & {
+      provider_secrets?: Record<string, string>;
+      clear_secrets?: string[];
+    }
+  ) =>
     apiFetch<SystemSettings>("/system/settings", {
       method: "PATCH",
       body: JSON.stringify(payload),
@@ -617,4 +628,80 @@ export const api = {
     }),
   listBackups: () => apiFetch<BackupFile[]>("/system/backups"),
   triggerBackup: () => apiFetch<BackupFile>("/system/backups", { method: "POST" }),
+
+  // Google Maps & Places Discovery
+  getMapsIntegration: (id: string) =>
+    apiFetch<Integration[]>(`/profiles/${id}/integrations/maps`),
+  connectMapsIntegration: (
+    id: string,
+    payload: {
+      places_api_key?: string;
+      maps_js_api_key?: string;
+      display_label?: string;
+      default_location?: string;
+      default_radius_meters?: number;
+      is_enabled?: boolean;
+    }
+  ) =>
+    apiFetch<Integration>(`/profiles/${id}/integrations/maps/connect`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  disconnectMapsIntegration: (id: string) =>
+    apiFetch<{ disconnected: boolean }>(`/profiles/${id}/integrations/maps/disconnect`, {
+      method: "POST",
+    }),
+  testMapsIntegration: (id: string) =>
+    apiFetch<{ ok: boolean; message: string; simulation_used: boolean }>(
+      `/profiles/${id}/integrations/maps/test`,
+      { method: "POST" }
+    ),
+  searchPlaces: (
+    id: string,
+    payload: {
+      query: string;
+      category?: string;
+      latitude?: number;
+      longitude?: number;
+      radius_meters?: number;
+      max_results?: number;
+      enrich_emails?: boolean;
+    }
+  ) =>
+    apiFetch<SearchPlacesResponse>(`/profiles/${id}/places/search`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listPlaces: (
+    id: string,
+    params?: { category?: string; search?: string; imported?: string; limit?: number; offset?: number }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.category && params.category !== "all") qs.set("category", params.category);
+    if (params?.search) qs.set("search", params.search);
+    if (params?.imported && params.imported !== "all") qs.set("imported", params.imported);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<PlacesListResponse>(`/profiles/${id}/places${q ? `?${q}` : ""}`);
+  },
+  importPlacesToContacts: (
+    id: string,
+    payload: {
+      place_ids: string[];
+      list_id?: string;
+      list_name?: string;
+      tag_by_category?: boolean;
+      email_opt_in?: boolean;
+      whatsapp_opt_in?: boolean;
+    }
+  ) =>
+    apiFetch<ImportPlacesContactsResponse>(`/profiles/${id}/places/import-contacts`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deletePlace: (id: string, placeId: string) =>
+    apiFetch<{ deleted: boolean }>(`/profiles/${id}/places/${placeId}`, { method: "DELETE" }),
+  clearPlaces: (id: string) =>
+    apiFetch<{ removed: number }>(`/profiles/${id}/places`, { method: "DELETE" }),
 };

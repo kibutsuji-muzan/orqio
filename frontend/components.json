@@ -23,6 +23,7 @@
   "menuAccent": "subtle",
   "registries": {
     "@kokonutui": "https://kokonutui.com/r/{name}.json",
-    "@bklit": "https://bklit.com/r/{name}.json"
+    "@bklit": "https://bklit.com/r/{name}.json",
+    "@shadcn-map": "https://shadcn-map.vercel.app/r/{name}.json"
   }
 }

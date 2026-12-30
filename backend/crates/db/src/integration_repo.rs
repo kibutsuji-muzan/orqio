@@ -395,3 +395,138 @@ pub async fn require_active_integration(
         ))
     })
 }
+
+#[derive(Debug, Clone)]
+pub struct ResolvedGoogleOAuth {
+    pub client_id: Option<String>,
+    pub client_secret: Option<String>,
+    pub redirect_uri: String,
+}
+
+/// Resolve Google OAuth credentials with profile-first precedence, falling back
+/// to Global Settings (`system_settings.provider_config_json` + `system_secrets`).
+pub async fn resolve_google_oauth_credentials(
+    pool: &PgPool,
+    master_key: &[u8; 32],
+    api_public_url: &str,
+    profile_id: Uuid,
+) -> AppResult<ResolvedGoogleOAuth> {
+    let profile_gmail = get_integration(pool, profile_id, "email", "gmail").await?;
+    let global = crate::queue_repo::get_system_settings(pool).await.ok();
+    let global_cfg = global
+        .as_ref()
+        .map(|s| &s.provider_config_json);
+
+    let mut client_id = profile_gmail
+        .as_ref()
+        .and_then(|i| i.config_json.get("oauth_client_id"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    let mut client_secret = if let Some(ref i) = profile_gmail {
+        let creds = load_encrypted_credentials(pool, master_key, profile_id, i.id).await?;
+        creds
+            .get("oauth_client_secret")
+            .map(|(v, _)| v.trim().to_string())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+
+    if client_id.is_none() {
+        client_id = global_cfg
+            .and_then(|c| c.get("google_oauth_client_id"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+    }
+
+    if client_secret.is_none() {
+        client_secret = crate::queue_repo::load_system_secret(
+            pool,
+            master_key,
+            "google_oauth_client_secret",
+        )
+        .await?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    }
+
+    let redirect_uri = profile_gmail
+        .as_ref()
+        .and_then(|i| i.config_json.get("oauth_redirect_uri"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            global_cfg
+                .and_then(|c| c.get("google_oauth_redirect_uri"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+        })
+        .unwrap_or_else(|| {
+            format!(
+                "{}/api/v1/integrations/email/google/callback",
+                api_public_url.trim_end_matches('/')
+            )
+        });
+
+    Ok(ResolvedGoogleOAuth {
+        client_id,
+        client_secret,
+        redirect_uri,
+    })
+}
+
+/// Resolve Google Places & Maps JS credentials (profile override first, global fallback second).
+pub async fn resolve_google_places_credentials(
+    pool: &PgPool,
+    master_key: &[u8; 32],
+    profile_id: Uuid,
+) -> AppResult<(Option<IntegrationDto>, Option<String>, Option<String>)> {
+    let profile_maps = get_integration(pool, profile_id, "maps", "google_maps").await?;
+    let global = crate::queue_repo::get_system_settings(pool).await.ok();
+
+    let mut places_api_key = if let Some(ref i) = profile_maps {
+        let creds = load_encrypted_credentials(pool, master_key, profile_id, i.id).await?;
+        creds
+            .get("places_api_key")
+            .map(|(v, _)| v.trim().to_string())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+
+    if places_api_key.is_none() {
+        places_api_key =
+            crate::queue_repo::load_system_secret(pool, master_key, "google_places_api_key")
+                .await?
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+    }
+
+    let maps_js_api_key = profile_maps
+        .as_ref()
+        .and_then(|i| i.config_json.get("maps_js_api_key"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            global
+                .as_ref()
+                .and_then(|g| g.provider_config_json.get("google_maps_js_api_key"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+        });
+
+    Ok((profile_maps, places_api_key, maps_js_api_key))
+}

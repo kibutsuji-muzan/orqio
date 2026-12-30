@@ -59,8 +59,8 @@ export interface ProfileMember {
 export interface Integration {
   id: string;
   profile_id: string;
-  channel: "email" | "whatsapp" | string;
-  provider: "gmail" | "smtp" | "meta_whatsapp" | string;
+  channel: "email" | "whatsapp" | "maps" | string;
+  provider: "gmail" | "smtp" | "meta_whatsapp" | "google_maps" | string;
   is_enabled: boolean;
   connection_status: "disconnected" | "connected" | "error" | "expired" | "pending" | string;
   display_label?: string | null;
@@ -349,6 +349,9 @@ export interface SystemSettings {
   default_email_provider: string;
   rate_limits_json: Record<string, unknown>;
   auth_settings_json: Record<string, unknown>;
+  provider_config_json?: Record<string, unknown>;
+  configured_secrets?: string[];
+  default_google_oauth_redirect_uri?: string;
   data_retention_days: number;
   backup_settings_json: Record<string, unknown>;
   maintenance_mode: boolean;
@@ -378,4 +381,57 @@ export interface BackupFile {
   filename: string;
   size_bytes: number;
   created_at: string;
+}
+
+export interface DiscoveredPlace {
+  id: string;
+  profile_id: string;
+  google_place_id: string;
+  name: string;
+  category: string;
+  primary_type?: string | null;
+  types_json: string[];
+  formatted_address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  website?: string | null;
+  google_maps_uri?: string | null;
+  latitude: number;
+  longitude: number;
+  rating?: number | null;
+  user_rating_count?: number | null;
+  business_status?: string | null;
+  source_query: string;
+  imported_contact_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlaceCategoryCount {
+  category: string;
+  count: number;
+}
+
+export interface PlacesListResponse {
+  items: DiscoveredPlace[];
+  categories: PlaceCategoryCount[];
+  total: number;
+  simulation_mode: boolean;
+  maps_js_api_key?: string | null;
+}
+
+export interface SearchPlacesResponse {
+  items: DiscoveredPlace[];
+  categories: PlaceCategoryCount[];
+  newly_found: number;
+  total: number;
+  simulation_used: boolean;
+}
+
+export interface ImportPlacesContactsResponse {
+  imported: number;
+  skipped: number;
+  contact_ids: string[];
+  list_id?: string | null;
+  errors: string[];
 }

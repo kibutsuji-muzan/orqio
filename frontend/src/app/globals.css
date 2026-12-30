@@ -7,9 +7,11 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
+  --color-shell: var(--shell);
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-serif), "Source Serif 4", Georgia, serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-heading: var(--font-serif), "Source Serif 4", Georgia, serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,87 +41,127 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-2xl: 24px;
+  --radius-shell: 28px;
 }
 
+/* Starched White Light Mode (NyayBhakt Design System v3.1.0) */
 :root {
-  --background: #fafafa;
-  --foreground: #09090b;
-  --card: #ffffff;
-  --card-foreground: #09090b;
-  --popover: #ffffff;
-  --popover-foreground: #09090b;
-  --primary: #10b981;
-  --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #52525b;
-  --accent: #ecfdf5;
-  --accent-foreground: #065f46;
-  --destructive: #e11d48;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #10b981;
-  --chart-1: #10b981;
-  --chart-2: #0ea5e9;
-  --chart-3: #f59e0b;
-  --chart-4: #f43f5e;
-  --chart-5: #71717a;
-  --chart-line-primary: #10b981;
-  --chart-line-secondary: #0ea5e9;
-  --chart-tooltip-background: #ffffff;
-  --chart-crosshair: #a1a1aa;
-  --radius: 0.5rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #09090b;
-  --sidebar-primary: #10b981;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f4f4f5;
-  --sidebar-accent-foreground: #09090b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: #10b981;
+  --background: #F4F5F7;
+  --foreground: #111114;
+  --shell: #FFFFFF;
+  --card: #FFFFFF;
+  --card-foreground: #111114;
+  --popover: #FFFFFF;
+  --popover-foreground: #111114;
+  --primary: #2563EB;
+  --primary-foreground: #FFFFFF;
+  --secondary: #ECEEF1;
+  --secondary-foreground: #111114;
+  --muted: #ECEEF1;
+  --muted-foreground: #71717A;
+  --accent: #F9FAFB;
+  --accent-foreground: #111114;
+  --destructive: #B91C1C;
+  --border: #E4E6EB;
+  --input: #E4E6EB;
+  --ring: #0073EC;
+  --chart-1: #2563EB;
+  --chart-2: #10B981;
+  --chart-3: #4F46E5;
+  --chart-4: #B45309;
+  --chart-5: #71717A;
+  --chart-track: #ECEEF1;
+  --chart-line-primary: #2563EB;
+  --chart-line-secondary: #10B981;
+  --chart-tooltip-background: #FFFFFF;
+  --chart-crosshair: #94A3B8;
+  --radius: 1rem;
+  --sidebar: #F4F5F7;
+  --sidebar-foreground: #111114;
+  --sidebar-primary: #2563EB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F9FAFB;
+  --sidebar-accent-foreground: #111114;
+  --sidebar-border: #E4E6EB;
+  --sidebar-ring: #0073EC;
 }
 
+/* Midnight Gown Dark Mode (NyayBhakt Design System v3.1.0) */
 .dark {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #111113;
-  --card-foreground: #fafafa;
-  --popover: #111113;
-  --popover-foreground: #fafafa;
-  --primary: #10b981;
-  --primary-foreground: #052e16;
-  --secondary: #18181b;
-  --secondary-foreground: #fafafa;
-  --muted: #18181b;
-  --muted-foreground: #a1a1aa;
-  --accent: #064e3b;
-  --accent-foreground: #d1fae5;
-  --destructive: #f43f5e;
-  --border: #27272a;
-  --input: #27272a;
-  --ring: #10b981;
-  --chart-1: #10b981;
-  --chart-2: #38bdf8;
-  --chart-3: #fbbf24;
-  --chart-4: #fb7185;
-  --chart-5: #a1a1aa;
-  --chart-line-primary: #10b981;
-  --chart-line-secondary: #38bdf8;
-  --chart-tooltip-background: #18181b;
-  --chart-crosshair: #52525b;
-  --sidebar: #111113;
-  --sidebar-foreground: #fafafa;
-  --sidebar-primary: #10b981;
-  --sidebar-primary-foreground: #052e16;
-  --sidebar-accent: #18181b;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: #27272a;
-  --sidebar-ring: #10b981;
+  --background: #0D0E11;
+  --foreground: #F4F4F5;
+  --shell: #131418;
+  --card: #18181C;
+  --card-foreground: #F4F4F5;
+  --popover: #18181C;
+  --popover-foreground: #F4F4F5;
+  --primary: #60A5FA;
+  --primary-foreground: #0D0E11;
+  --secondary: #1F1F24;
+  --secondary-foreground: #F4F4F5;
+  --muted: #1F1F24;
+  --muted-foreground: #A1A1AA;
+  --accent: #27272A;
+  --accent-foreground: #F4F4F5;
+  --destructive: #EF4444;
+  --border: #27272A;
+  --input: #27272A;
+  --ring: #60A5FA;
+  --chart-1: #60A5FA;
+  --chart-2: #34D399;
+  --chart-3: #818CF8;
+  --chart-4: #FBBF24;
+  --chart-5: #A1A1AA;
+  --chart-track: #27272A;
+  --chart-line-primary: #60A5FA;
+  --chart-line-secondary: #34D399;
+  --chart-tooltip-background: #18181C;
+  --chart-crosshair: #52525B;
+  --sidebar: #0D0E11;
+  --sidebar-foreground: #F4F4F5;
+  --sidebar-primary: #60A5FA;
+  --sidebar-primary-foreground: #0D0E11;
+  --sidebar-accent: #27272A;
+  --sidebar-accent-foreground: #F4F4F5;
+  --sidebar-border: #27272A;
+  --sidebar-ring: #60A5FA;
+}
+
+.shadow-bento {
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+}
+.dark .shadow-bento {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.38);
+}
+
+.np-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(113, 113, 122, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(113, 113, 122, 0.08) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+.dark .np-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 @layer base {
@@ -128,5 +170,53 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  .leaflet-container {
+    @apply !bg-card !font-[inherit];
+  }
+  .leaflet-container a {
+    @apply !text-inherit;
+  }
+  .leaflet-div-icon {
+    @apply !bg-transparent !border-none;
+  }
+  .leaflet-popup-content-wrapper, .leaflet-popup-content, .leaflet-popup-content p {
+    @apply ![all:unset];
+  }
+  .leaflet-popup {
+    @apply !animate-none;
+  }
+  .leaflet-popup-close-button {
+    @apply ring-offset-background focus:ring-ring bg-secondary rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:outline-hidden;
+  }
+  .leaflet-tooltip, .leaflet-draw-tooltip {
+    @apply !bg-foreground !text-background !animate-none !rounded-md !border-none !p-0 !px-3 !py-1.5 !shadow-none;
+  }
+  .leaflet-draw-tooltip:before {
+    @apply bg-foreground !top-1/2 !right-0.5 size-2.5 translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] !border-none;
+  }
+  .leaflet-error-draw-tooltip {
+    @apply !bg-destructive !text-white;
+  }
+  .leaflet-error-draw-tooltip:before {
+    @apply bg-destructive;
+  }
+  .leaflet-draw-tooltip-subtext {
+    @apply !text-background;
+  }
+  .leaflet-popup-tip-container, .leaflet-tooltip-top:before, .leaflet-tooltip-bottom:before, .leaflet-tooltip-left:before, .leaflet-tooltip-right:before {
+    @apply hidden;
+  }
+  .leaflet-control-attribution {
+    @apply !bg-muted rounded-md !px-[4px] !py-[2px] text-[10px] !leading-none !text-inherit;
+  }
+  .leaflet-draw-guide-dash {
+    @apply rounded-full;
+  }
+  .leaflet-edit-marker-selected {
+    @apply !border-transparent !bg-transparent;
+  }
+  .marker-cluster div {
+    @apply font-[inherit];
   }
 }

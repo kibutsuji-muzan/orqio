@@ -40,9 +40,6 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       CSRF_SECRET: ${CSRF_SECRET}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
-      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
-      GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-https://automation.example.com/api/v1/integrations/email/google/callback}
       RUST_LOG: ${RUST_LOG:-info,orqio_api=info}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/system/health"]
