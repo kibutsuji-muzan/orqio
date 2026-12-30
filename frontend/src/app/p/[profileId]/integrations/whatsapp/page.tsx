@@ -82,9 +82,12 @@ export default function WhatsAppIntegrationPage({
     };
   }, [profileId]);
 
+  const fallbackApiBase =
+    process.env.NEXT_PUBLIC_API_URL ||
+    (process.env.NODE_ENV === "production" ? "/api/v1" : "http://localhost:8080/api/v1");
   const callbackUrl =
     String(integ?.config_json?.webhook_callback_url || "") ||
-    `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1"}/webhooks/whatsapp`;
+    `${fallbackApiBase}/webhooks/whatsapp`;
 
   const saveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,7 +273,13 @@ export default function WhatsAppIntegrationPage({
                       type="button"
                       variant="outline"
                       size="icon"
-                      onClick={() => navigator.clipboard.writeText(callbackUrl)}
+                      onClick={() => {
+                        const absoluteUrl =
+                          callbackUrl.startsWith("/") && typeof window !== "undefined"
+                            ? `${window.location.origin}${callbackUrl}`
+                            : callbackUrl;
+                        navigator.clipboard.writeText(absoluteUrl);
+                      }}
                     >
                       <Copy className="h-4 w-4" />
                     </Button>

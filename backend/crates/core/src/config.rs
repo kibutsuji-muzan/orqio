@@ -49,16 +49,37 @@ impl AppConfig {
             .map(|v| v == "true" || v == "1")
             .unwrap_or(false);
 
+        let is_vercel = env::var("VERCEL").is_ok();
+        let vercel_origin = env::var("VERCEL_PROJECT_PRODUCTION_URL")
+            .or_else(|_| env::var("VERCEL_URL"))
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map(|host| {
+                let host = host.trim();
+                if host.starts_with("http://") || host.starts_with("https://") {
+                    host.trim_end_matches('/').to_string()
+                } else {
+                    format!("https://{}", host.trim_end_matches('/'))
+                }
+            });
+
         Ok(Self {
             app_env,
             simulation_mode,
             public_app_url: env::var("PUBLIC_APP_URL")
-                .unwrap_or_else(|_| "http://localhost:3000".into()),
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .or_else(|| vercel_origin.clone())
+                .unwrap_or_else(|| "http://localhost:3000".into()),
             api_public_url: env::var("API_PUBLIC_URL")
-                .unwrap_or_else(|_| "http://localhost:8080".into()),
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .or(vercel_origin)
+                .unwrap_or_else(|| "http://localhost:8080".into()),
             database_url,
             api_host: env::var("API_HOST").unwrap_or_else(|_| "0.0.0.0".into()),
             api_port: env::var("API_PORT")
+                .or_else(|_| env::var("PORT"))
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(8080),
@@ -76,7 +97,7 @@ impl AppConfig {
             csrf_secret,
             cookie_secure: env::var("COOKIE_SECURE")
                 .map(|v| v == "true" || v == "1")
-                .unwrap_or(false),
+                .unwrap_or(is_vercel),
             worker_concurrency: env::var("WORKER_CONCURRENCY")
                 .ok()
                 .and_then(|v| v.parse().ok())
