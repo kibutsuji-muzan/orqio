@@ -32,9 +32,23 @@ import type {
   WhatsAppTemplate,
 } from "./types";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (process.env.NODE_ENV === "production" ? "/api/v1" : "http://localhost:8080/api/v1");
+export function getApiBase(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  const isBrowser = typeof window !== "undefined";
+  const isLocalHost =
+    isBrowser &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+  if (configured) {
+    const isConfiguredLocal =
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configured);
+    if (!isBrowser || isLocalHost || !isConfiguredLocal) {
+      return configured.replace(/\/$/, "");
+    }
+  }
+
+  return isLocalHost ? "http://localhost:8080/api/v1" : "/api/v1";
+}
 
 const ACCESS_KEY = "orqio_access_token";
 const REFRESH_KEY = "orqio_refresh_token";
@@ -81,7 +95,7 @@ async function tryRefresh(): Promise<boolean> {
     const { refresh } = getStoredTokens();
     if (!refresh) return false;
     try {
-      const res = await fetch(`${API_BASE}/auth/refresh`, {
+      const res = await fetch(`${getApiBase()}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -121,7 +135,7 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...init,
     headers,
     credentials: "include",

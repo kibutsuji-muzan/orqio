@@ -1,8 +1,8 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useState, useSyncExternalStore } from "react";
 import { AppShell } from "@/components/app-shell";
-import { api, ApiClientError } from "@/lib/api";
+import { api, ApiClientError, getApiBase } from "@/lib/api";
 import type { Integration } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -82,9 +82,11 @@ export default function WhatsAppIntegrationPage({
     };
   }, [profileId]);
 
-  const fallbackApiBase =
-    process.env.NEXT_PUBLIC_API_URL ||
-    (process.env.NODE_ENV === "production" ? "/api/v1" : "http://localhost:8080/api/v1");
+  const fallbackApiBase = useSyncExternalStore(
+    () => () => {},
+    () => getApiBase(),
+    () => process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, "") || "/api/v1"
+  );
   const callbackUrl =
     String(integ?.config_json?.webhook_callback_url || "") ||
     `${fallbackApiBase}/webhooks/whatsapp`;
