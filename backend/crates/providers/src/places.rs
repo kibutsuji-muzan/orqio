@@ -65,6 +65,7 @@ impl GoogleMapsPlacesProvider {
     pub fn new(api_key: String, simulation_mode: bool) -> Self {
         let http = Client::builder()
             .timeout(Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
             .user_agent("Orqio-Automation-OS/1.0")
             .build()
             .unwrap_or_else(|_| Client::new());
@@ -175,6 +176,29 @@ fn category_to_google_included_type(category: &str) -> Option<&'static str> {
     }
 }
 
+fn is_private_or_reserved_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+        }
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_private_or_reserved_ip(IpAddr::V4(mapped));
+            }
+            let seg0 = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (seg0 & 0xfe00) == 0xfc00 // unique local (fc00::/7)
+                || (seg0 & 0xffc0) == 0xfe80 // link-local (fe80::/10)
+        }
+    }
+}
+
 fn is_safe_public_url(raw: &str) -> Option<Url> {
     let parsed = Url::parse(raw).ok()?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -191,21 +215,8 @@ fn is_safe_public_url(raw: &str) -> Option<Url> {
         return None;
     }
     if let Ok(ip) = host.parse::<IpAddr>() {
-        match ip {
-            IpAddr::V4(v4) => {
-                if v4.is_private()
-                    || v4.is_loopback()
-                    || v4.is_link_local()
-                    || v4.is_unspecified()
-                {
-                    return None;
-                }
-            }
-            IpAddr::V6(v6) => {
-                if v6.is_loopback() || v6.is_unspecified() {
-                    return None;
-                }
-            }
+        if is_private_or_reserved_ip(ip) {
+            return None;
         }
     }
     Some(parsed)
@@ -245,6 +256,26 @@ pub fn extract_best_email_from_html(html: &str) -> Option<String> {
 
 async fn enrich_email_from_website(http: &Client, website_uri: &str) -> Option<String> {
     let url = is_safe_public_url(website_uri)?;
+    let host = url.host_str()?;
+    let port = url.port_or_known_default().unwrap_or(80);
+    // Reject hostnames that resolve to loopback/private/link-local/metadata IPs.
+    let addrs = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::net::lookup_host((host, port)),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let mut saw_addr = false;
+    for addr in addrs {
+        saw_addr = true;
+        if is_private_or_reserved_ip(addr.ip()) {
+            return None;
+        }
+    }
+    if !saw_addr {
+        return None;
+    }
     let resp = tokio::time::timeout(
         Duration::from_secs(3),
         http.get(url).send(),
@@ -684,5 +715,26 @@ mod tests {
             extract_best_email_from_html(html),
             Some("hello@artisanbakery.com".into())
         );
+    }
+
+    #[test]
+    fn test_is_private_or_reserved_ip() {
+        for blocked in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "169.254.169.254",
+            "192.168.1.5",
+            "::1",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+            "fc00::1",
+            "fe80::1",
+        ] {
+            assert!(
+                is_private_or_reserved_ip(blocked.parse().unwrap()),
+                "expected blocked: {blocked}"
+            );
+        }
+        assert!(!is_private_or_reserved_ip("93.184.216.34".parse().unwrap()));
     }
 }

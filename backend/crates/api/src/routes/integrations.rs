@@ -365,6 +365,25 @@ pub async fn connect_google_email(
     )))
 }
 
+fn sanitize_redirect_after(raw: Option<&str>, public_app_url: &str, profile_id: Uuid) -> String {
+    let fallback = format!(
+        "{}/p/{}/integrations/email?connected=gmail",
+        public_app_url.trim_end_matches('/'),
+        profile_id
+    );
+    let Some(candidate) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return fallback;
+    };
+    if candidate.starts_with('/') && !candidate.starts_with("//") {
+        return format!("{}{}", public_app_url.trim_end_matches('/'), candidate);
+    }
+    let base = public_app_url.trim_end_matches('/');
+    if candidate == base || candidate.starts_with(&format!("{base}/")) || candidate.starts_with(&format!("{base}?")) {
+        return candidate.to_string();
+    }
+    fallback
+}
+
 #[utoipa::path(
     get,
     path = "/integrations/email/google/callback",
@@ -472,12 +491,11 @@ pub async fn google_oauth_callback(
     )
     .await;
 
-    let dest = oauth_state.redirect_after.unwrap_or_else(|| {
-        format!(
-            "{}/p/{}/integrations/email?connected=gmail",
-            state.config.public_app_url, oauth_state.profile_id
-        )
-    });
+    let dest = sanitize_redirect_after(
+        oauth_state.redirect_after.as_deref(),
+        &state.config.public_app_url,
+        oauth_state.profile_id,
+    );
     Ok(Redirect::temporary(&dest))
 }
 
@@ -811,11 +829,24 @@ pub async fn get_whatsapp_integration(
     auth: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<IntegrationDto>>, ApiError> {
-    auth.require_profile_access(&state, id, "viewer").await?;
+    let role = auth.require_profile_access(&state, id, "viewer").await?;
+    let is_admin = matches!(role.as_str(), "owner" | "admin");
     let all = integration_repo::list_integrations(&state.pool, id).await?;
-    Ok(Json(
-        all.into_iter().filter(|i| i.channel == "whatsapp").collect(),
-    ))
+    let filtered = all
+        .into_iter()
+        .filter(|i| i.channel == "whatsapp")
+        .map(|mut i| {
+            if !is_admin {
+                if let Some(obj) = i.config_json.as_object_mut() {
+                    if obj.contains_key("webhook_verify_token") {
+                        obj.insert("webhook_verify_token".into(), json!("••••••••"));
+                    }
+                }
+            }
+            i
+        })
+        .collect();
+    Ok(Json(filtered))
 }
 
 #[utoipa::path(
@@ -1188,6 +1219,10 @@ pub async fn receive_whatsapp_webhook(
             }
         } else if state.config.simulation_mode {
             sig_valid = true;
+        } else {
+            return Err(ApiError(AppError::Forbidden(
+                "WhatsApp webhook app_secret is not configured for signature verification".into(),
+            )));
         }
         let _ = integration_repo::mark_whatsapp_webhook_received(&state.pool, intg.profile_id, intg.id).await;
     }
@@ -1312,4 +1347,36 @@ pub async fn receive_whatsapp_webhook(
 
     queue_repo::mark_webhook_event_processed(&state.pool, wh_id, "processed", None).await?;
     Ok(Json(json!({ "received": true, "duplicate": false })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sanitize_redirect_after() {
+        let pid = Uuid::nil();
+        let base = "https://app.orqio.example";
+        let fallback = format!("{base}/p/{pid}/integrations/email?connected=gmail");
+        assert_eq!(
+            sanitize_redirect_after(Some("/p/abc?ok=1"), base, pid),
+            "https://app.orqio.example/p/abc?ok=1"
+        );
+        assert_eq!(
+            sanitize_redirect_after(Some("https://app.orqio.example/settings"), base, pid),
+            "https://app.orqio.example/settings"
+        );
+        assert_eq!(
+            sanitize_redirect_after(Some("//evil.com/phish"), base, pid),
+            fallback
+        );
+        assert_eq!(
+            sanitize_redirect_after(Some("https://evil.com/phish"), base, pid),
+            fallback
+        );
+        assert_eq!(
+            sanitize_redirect_after(Some("https://app.orqio.example.evil.com/"), base, pid),
+            fallback
+        );
+    }
 }

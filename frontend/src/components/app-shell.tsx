@@ -61,6 +61,7 @@ import { api } from "@/lib/api";
 import type { SystemHealth } from "@/lib/types";
 import { StatusIsland, type IslandTask } from "@/components/kokonutui/status-island";
 import SwitchButton from "@/components/kokonutui/switch-button";
+import { OrqioLogo, OrqioMark } from "@/components/orqio-logo";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -332,16 +333,14 @@ export function AppShell({
           <Link
             href={isAdmin ? "/overview" : "/profiles"}
             className="flex items-center gap-2.5 min-w-0"
+            aria-label="Orqio home"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white font-bold text-xs shadow-sm">
-              OQ
-            </div>
-            {!collapsed && (
-              <div className="min-w-0">
-                <div className="font-serif font-bold text-base leading-tight text-foreground tracking-tight">
-                  Orqio
-                </div>
-                <div className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            {collapsed ? (
+              <OrqioMark className="h-8 w-8" />
+            ) : (
+              <div className="min-w-0 flex flex-col gap-0.5">
+                <OrqioLogo className="h-7 w-auto" />
+                <div className="pl-[36px] font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground leading-none">
                   Automation OS
                 </div>
               </div>

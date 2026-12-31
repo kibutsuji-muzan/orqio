@@ -39,7 +39,7 @@ fn test_config(db_url: String) -> Arc<AppConfig> {
 
 async fn setup_app() -> (axum::Router, sqlx::PgPool, Arc<AppConfig>) {
     let db_url = std::env::var("TEST_DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://sukuna@localhost:5432/orqio_test".into());
+        .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/orqio_test".into());
     let cfg = test_config(db_url.clone());
     let pool = create_pool(&db_url).await.expect("connect test db");
     run_migrations(&pool).await.expect("migrate test db");

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/providers";
+import { OrqioMark } from "@/components/orqio-logo";
 
 export default function HomePage() {
   const router = useRouter();
@@ -24,8 +25,9 @@ export default function HomePage() {
   }, [loading, user, profiles, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">
-      Redirecting to Orqio workspace…
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background text-sm text-muted-foreground">
+      <OrqioMark className="h-10 w-10 animate-pulse" />
+      <span>Redirecting to Orqio workspace…</span>
     </div>
   );
 }

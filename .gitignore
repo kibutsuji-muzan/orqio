@@ -6,6 +6,14 @@
 *.key
 *.crt
 *.p12
+*.p8
+*.pfx
+*.jks
+service-account*.json
+credentials*.json
+*.sqlite
+*.sqlite3
+*.db
 
 # Rust / Cargo
 backend/target/

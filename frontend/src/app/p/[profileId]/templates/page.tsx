@@ -258,9 +258,11 @@ export default function TemplatesPage({
                         </Badge>
                       )}
                     </div>
-                    <div
-                      className="rounded border border-border bg-background p-3 text-sm prose dark:prose-invert max-w-none"
-                      dangerouslySetInnerHTML={{ __html: preview.html_body }}
+                    <iframe
+                      title="Email template preview"
+                      sandbox=""
+                      srcDoc={preview.html_body}
+                      className="w-full min-h-[220px] rounded border border-border bg-white"
                     />
                   </div>
                 )}

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { OrqioLogo } from "@/components/orqio-logo";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email"),
@@ -35,7 +36,9 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md border-border">
+      <div className="w-full max-w-md space-y-6">
+        <OrqioLogo className="h-8 w-auto" />
+        <Card className="border-border">
         <CardHeader>
           <CardTitle>Forgot Password</CardTitle>
           <CardDescription>
@@ -84,6 +87,7 @@ export default function ForgotPasswordPage() {
           </div>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

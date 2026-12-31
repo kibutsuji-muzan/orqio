@@ -190,8 +190,12 @@ export const api = {
     return res;
   },
   logout: async () => {
+    const { refresh } = getStoredTokens();
     try {
-      await apiFetch("/auth/logout", { method: "POST" });
+      await apiFetch("/auth/logout", {
+        method: "POST",
+        body: JSON.stringify({ refresh_token: refresh ?? undefined }),
+      });
     } finally {
       clearStoredTokens();
     }

@@ -425,16 +425,23 @@ pub async fn export_contacts_csv(
 ) -> Result<impl IntoResponse, ApiError> {
     auth.require_profile_access(&state, id, "viewer").await?;
     let (contacts, _) = crm_repo::list_contacts(&state.pool, id, None, None, None, 10000, 0).await?;
+    let csv_safe = |s: &str| -> String {
+        if matches!(s.as_bytes().first(), Some(b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r')) {
+            format!("'{s}")
+        } else {
+            s.to_string()
+        }
+    };
     let mut wtr = csv::Writer::from_writer(vec![]);
     let _ = wtr.write_record(["id", "full_name", "email", "phone", "company", "address", "email_opt_in", "whatsapp_opt_in"]);
     for c in contacts {
         let _ = wtr.write_record([
             c.id.to_string(),
-            c.full_name,
-            c.email.unwrap_or_default(),
-            c.phone.unwrap_or_default(),
-            c.company.unwrap_or_default(),
-            c.address.unwrap_or_default(),
+            csv_safe(&c.full_name),
+            csv_safe(&c.email.unwrap_or_default()),
+            csv_safe(&c.phone.unwrap_or_default()),
+            csv_safe(&c.company.unwrap_or_default()),
+            csv_safe(&c.address.unwrap_or_default()),
             c.email_opt_in.to_string(),
             c.whatsapp_opt_in.to_string(),
         ]);

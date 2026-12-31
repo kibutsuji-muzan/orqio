@@ -45,13 +45,23 @@ pub fn build_router(state: AppState) -> Router {
         ])
         .allow_credentials(true);
 
-    Router::new()
-        .nest("/api/v1", v1_router)
-        .route(
-            "/api/v1/openapi.json",
-            axum::routing::get(move || async move { axum::Json(openapi_json.clone()) }),
-        )
-        .merge(SwaggerUi::new("/api/docs").url("/api/docs/openapi.json", openapi))
+    let enable_swagger = state.config.app_env != "production"
+        || std::env::var("ENABLE_SWAGGER")
+            .map(|v| v == "true" || v == "1")
+            .unwrap_or(false);
+    let cookie_secure = state.config.cookie_secure;
+
+    let mut router = Router::new().nest("/api/v1", v1_router);
+    if enable_swagger {
+        router = router
+            .route(
+                "/api/v1/openapi.json",
+                axum::routing::get(move || async move { axum::Json(openapi_json.clone()) }),
+            )
+            .merge(SwaggerUi::new("/api/docs").url("/api/docs/openapi.json", openapi));
+    }
+
+    let router = router
         .with_state(state)
         .layer(
             ServiceBuilder::new()
@@ -73,6 +83,19 @@ pub fn build_router(state: AppState) -> Router {
                     HeaderName::from_static("referrer-policy"),
                     HeaderValue::from_static("strict-origin-when-cross-origin"),
                 ))
+                .layer(SetResponseHeaderLayer::overriding(
+                    HeaderName::from_static("permissions-policy"),
+                    HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+                ))
                 .layer(cors),
-        )
+        );
+
+    if cookie_secure {
+        router.layer(SetResponseHeaderLayer::overriding(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+        ))
+    } else {
+        router
+    }
 }

@@ -389,21 +389,27 @@ pub async fn refresh(
 pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
+    req: Option<Json<RefreshRequest>>,
 ) -> Result<impl IntoResponse, ApiError> {
-    if let Some(raw_refresh) = extract_refresh_cookie(&headers) {
-        if let Ok(claims) = verify_refresh_token(&raw_refresh, &state.config.jwt_refresh_secret) {
+    let raw_refresh = req
+        .and_then(|j| j.0.refresh_token)
+        .or_else(|| extract_refresh_cookie(&headers));
+    if let Some(tok) = raw_refresh {
+        if let Ok(claims) = verify_refresh_token(&tok, &state.config.jwt_refresh_secret) {
             let _ = auth_repo::revoke_refresh_family(&state.pool, claims.family_id).await;
         }
     }
+    let sec = if state.config.cookie_secure { "; Secure" } else { "" };
     let mut resp = Json(json!({ "ok": true })).into_response();
-    resp.headers_mut().append(
-        header::SET_COOKIE,
-        HeaderValue::from_static("orqio_access_token=; HttpOnly; Path=/; Max-Age=0"),
-    );
-    resp.headers_mut().append(
-        header::SET_COOKIE,
-        HeaderValue::from_static("orqio_refresh_token=; HttpOnly; Path=/api/v1/auth; Max-Age=0"),
-    );
+    for cookie in [
+        format!("orqio_access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{sec}"),
+        format!("orqio_refresh_token=; HttpOnly; SameSite=Lax; Path=/api/v1/auth; Max-Age=0{sec}"),
+        format!("orqio_csrf_token=; SameSite=Lax; Path=/; Max-Age=0{sec}"),
+    ] {
+        if let Ok(val) = HeaderValue::from_str(&cookie) {
+            resp.headers_mut().append(header::SET_COOKIE, val);
+        }
+    }
     Ok(resp)
 }
 
@@ -449,7 +455,7 @@ pub async fn forgot_password(
             None,
         )
         .await;
-        if state.config.simulation_mode {
+        if state.config.simulation_mode && state.config.app_env != "production" {
             return Ok(Json(json!({
                 "ok": true,
                 "message": "If an account exists, a password reset link has been generated.",

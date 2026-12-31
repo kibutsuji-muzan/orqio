@@ -106,7 +106,15 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<SystemHealthRe
     let db_ok = sqlx::query("SELECT 1").execute(&state.pool).await.is_ok();
     let workers = queue_repo::list_worker_heartbeats(&state.pool)
         .await
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .map(|(idx, mut w)| {
+            // Avoid leaking internal hostnames on the unauthenticated health endpoint.
+            w.hostname = format!("worker-{}", idx + 1);
+            w
+        })
+        .collect();
     let uptime = (chrono::Utc::now() - state.started_at).num_seconds();
     Ok(Json(SystemHealthResponse {
         status: if db_ok { "ok".into() } else { "degraded".into() },
@@ -504,8 +512,29 @@ pub async fn trigger_backup(
     let filename = format!("orqio_{ts}.sql");
     let path = std::path::Path::new(&backup_dir).join(&filename);
 
-    let output = tokio::process::Command::new("pg_dump")
-        .arg(&state.config.database_url)
+    let mut cmd = tokio::process::Command::new("pg_dump");
+    if let Ok(parsed) = reqwest::Url::parse(&state.config.database_url) {
+        if let Some(host) = parsed.host_str() {
+            cmd.env("PGHOST", host);
+        }
+        if let Some(port) = parsed.port() {
+            cmd.env("PGPORT", port.to_string());
+        }
+        if !parsed.username().is_empty() {
+            cmd.env("PGUSER", parsed.username());
+        }
+        if let Some(pw) = parsed.password() {
+            cmd.env("PGPASSWORD", pw);
+        }
+        let db_name = parsed.path().trim_start_matches('/');
+        if !db_name.is_empty() {
+            cmd.env("PGDATABASE", db_name);
+        }
+    } else {
+        cmd.arg(&state.config.database_url);
+    }
+
+    let output = cmd
         .arg("--clean")
         .arg("--if-exists")
         .arg("-f")
@@ -520,9 +549,10 @@ pub async fn trigger_backup(
 
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
-        return Err(ApiError(orqio_core::AppError::Internal(format!(
-            "pg_dump failed: {err}"
-        ))));
+        tracing::error!(stderr = %err, "pg_dump failed");
+        return Err(ApiError(orqio_core::AppError::Internal(
+            "Database backup failed; inspect server logs for details".into(),
+        )));
     }
 
     let size_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);

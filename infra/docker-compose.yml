@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-orqio}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       POSTGRES_DB: ${POSTGRES_DB:-orqio}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -30,7 +30,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       SIMULATION_MODE: ${SIMULATION_MODE:-false}
-      DATABASE_URL: postgres://${POSTGRES_USER:-orqio}:${POSTGRES_PASSWORD:-change_me}@database:5432/${POSTGRES_DB:-orqio}
+      DATABASE_URL: postgres://${POSTGRES_USER:-orqio}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@database:5432/${POSTGRES_DB:-orqio}
       API_HOST: 0.0.0.0
       API_PORT: 8080
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://automation.example.com}
@@ -62,7 +62,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       SIMULATION_MODE: ${SIMULATION_MODE:-false}
-      DATABASE_URL: postgres://${POSTGRES_USER:-orqio}:${POSTGRES_PASSWORD:-change_me}@database:5432/${POSTGRES_DB:-orqio}
+      DATABASE_URL: postgres://${POSTGRES_USER:-orqio}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@database:5432/${POSTGRES_DB:-orqio}
       ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}

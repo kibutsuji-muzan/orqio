@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { OrqioLogo } from "@/components/orqio-logo";
 
 const registerSchema = z.object({
   full_name: z.string().min(2, "Full name is required"),
@@ -52,18 +53,14 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="w-full max-w-md space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-mono font-bold">
-            OQ
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              {hasUsers ? "Create Account" : "Provision Root Administrator"}
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Orqio Self-Hosted Communication Automation OS
-            </p>
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <OrqioLogo className="h-9 w-auto self-start" />
+          <h1 className="text-lg font-semibold tracking-tight pt-1">
+            {hasUsers ? "Create Account" : "Provision Root Administrator"}
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            Self-hosted communication automation platform
+          </p>
         </div>
 
         <Card className="border-border">

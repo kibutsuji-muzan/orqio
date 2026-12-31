@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { OrqioLogo } from "@/components/orqio-logo";
 
 const schema = z.object({
   token: z.string().min(8, "Reset token is required"),
@@ -83,9 +84,12 @@ function ResetForm() {
 export default function ResetPasswordPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Suspense fallback={<div className="text-sm text-muted-foreground">Loading…</div>}>
-        <ResetForm />
-      </Suspense>
+      <div className="w-full max-w-md space-y-6">
+        <OrqioLogo className="h-8 w-auto" />
+        <Suspense fallback={<div className="text-sm text-muted-foreground">Loading…</div>}>
+          <ResetForm />
+        </Suspense>
+      </div>
     </div>
   );
 }
