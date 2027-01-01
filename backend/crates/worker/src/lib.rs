@@ -1,9 +1,10 @@
 pub mod job_processor;
 pub mod workflow_engine;
 
-use chrono::Utc;
+use chrono::{DateTime, Duration, Utc};
 use orqio_core::AppConfig;
-use orqio_db::{automation_repo, campaign_repo, crm_repo, queue_repo, template_repo};
+use orqio_db::{automation_repo, campaign_repo, crm_repo, profile_repo, queue_repo, template_repo};
+use rand::Rng;
 use serde_json::json;
 use sqlx::PgPool;
 use std::sync::{
@@ -148,6 +149,64 @@ pub async fn run_worker_loop(
     info!("Worker shutdown complete");
 }
 
+/// Computes per-recipient staggered send timestamps with jittered cooldown,
+/// batch pauses every `batch_size` emails, and +24h rollovers past `daily_limit`.
+pub fn compute_email_schedule_times(
+    count: usize,
+    base_time: DateTime<Utc>,
+    min_cooldown_seconds: i32,
+    max_cooldown_seconds: i32,
+    batch_size: i32,
+    batch_pause_minutes: i32,
+    daily_limit: i32,
+    already_sent_today: i64,
+    rng: &mut impl Rng,
+) -> Vec<DateTime<Utc>> {
+    let min_s = min_cooldown_seconds.clamp(0, 86_400) as i64;
+    let max_s = max_cooldown_seconds.clamp(min_s as i32, 86_400) as i64;
+    let batch_n = batch_size.clamp(0, 10_000) as usize;
+    let pause_s = batch_pause_minutes.clamp(0, 1_440) as i64 * 60;
+    let limit = daily_limit.max(0) as i64;
+    let sent_today = already_sent_today.max(0);
+
+    let mut out = Vec::with_capacity(count);
+    let mut cursor = base_time;
+    // Always track relative to day 0 so when sent_today >= limit, the first queued email rolls to tomorrow.
+    let mut current_day_bucket = 0i64;
+
+    for i in 0..count {
+        let rolled_day = if limit > 0 {
+            let bucket = (sent_today + i as i64) / limit;
+            if bucket > current_day_bucket {
+                let next_day_start = base_time + Duration::days(bucket);
+                cursor = cursor.max(next_day_start);
+                current_day_bucket = bucket;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        if i > 0 && !rolled_day {
+            let cooldown = if max_s > min_s {
+                rng.gen_range(min_s..=max_s)
+            } else {
+                min_s
+            };
+            cursor += Duration::seconds(cooldown);
+            if batch_n > 0 && i % batch_n == 0 && pause_s > 0 {
+                cursor += Duration::seconds(pause_s);
+            }
+        }
+
+        out.push(cursor);
+    }
+
+    out
+}
+
 pub async fn enqueue_campaign_jobs(
     pool: &PgPool,
     campaign: &orqio_core::models::CampaignDto,
@@ -163,6 +222,29 @@ pub async fn enqueue_campaign_jobs(
 
     let mut total = 0i32;
     let mut skipped = 0i32;
+
+    let eligible_count = recipients.iter().filter(|r| r.eligible).count();
+    let email_schedule = if campaign.channel == "email" && eligible_count > 0 {
+        let settings = profile_repo::get_profile_settings(pool, campaign.profile_id).await?;
+        let sent_today =
+            queue_repo::count_profile_messages_today(pool, campaign.profile_id, "email").await?;
+        let base_time = campaign.scheduled_at.unwrap_or_else(Utc::now).max(Utc::now());
+        let mut rng = rand::thread_rng();
+        compute_email_schedule_times(
+            eligible_count,
+            base_time,
+            settings.email_cooldown_min_seconds,
+            settings.email_cooldown_max_seconds,
+            settings.email_batch_size,
+            settings.email_batch_pause_minutes,
+            settings.daily_email_limit,
+            sent_today,
+            &mut rng,
+        )
+    } else {
+        Vec::new()
+    };
+    let mut email_idx = 0usize;
 
     // Load template if specified
     let email_tpl = if let Some(tid) = campaign.email_template_id {
@@ -267,6 +349,14 @@ pub async fn enqueue_campaign_jobs(
             })
         };
 
+        let scheduled_at = if campaign.channel == "email" {
+            let ts = email_schedule.get(email_idx).copied();
+            email_idx += 1;
+            ts
+        } else {
+            None
+        };
+
         let idem = format!("campaign:{}:contact:{}", campaign.id, rec.id);
         queue_repo::enqueue_message_job(
             pool,
@@ -277,7 +367,7 @@ pub async fn enqueue_campaign_jobs(
             None,
             payload,
             &idem,
-            None,
+            scheduled_at,
             5,
         )
         .await?;
@@ -298,4 +388,54 @@ pub async fn enqueue_campaign_jobs(
     campaign_repo::refresh_campaign_counters(pool, campaign.profile_id, campaign.id).await?;
     let _ = crm_repo::list_tags(pool, campaign.profile_id).await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::{rngs::StdRng, SeedableRng};
+
+    #[test]
+    fn test_email_pacing_cooldown_and_batch_pauses() {
+        let base = Utc::now();
+        let mut rng = StdRng::seed_from_u64(42);
+        let times = compute_email_schedule_times(6, base, 30, 60, 2, 10, 100, 0, &mut rng);
+        assert_eq!(times.len(), 6);
+        assert_eq!(times[0], base);
+
+        let gap_1 = (times[1] - times[0]).num_seconds();
+        assert!((30..=60).contains(&gap_1), "gap_1={gap_1}");
+
+        // Index 2 starts batch #2 -> cooldown [30,60] + 600s pause
+        let gap_2 = (times[2] - times[1]).num_seconds();
+        assert!((630..=660).contains(&gap_2), "gap_2={gap_2}");
+
+        let gap_3 = (times[3] - times[2]).num_seconds();
+        assert!((30..=60).contains(&gap_3), "gap_3={gap_3}");
+
+        // Index 4 starts batch #3 -> cooldown [30,60] + 600s pause
+        let gap_4 = (times[4] - times[3]).num_seconds();
+        assert!((630..=660).contains(&gap_4), "gap_4={gap_4}");
+    }
+
+    #[test]
+    fn test_email_pacing_disabled_batch_and_daily_rollover() {
+        let base = Utc::now();
+        let mut rng = StdRng::seed_from_u64(7);
+        let times = compute_email_schedule_times(4, base, 15, 15, 0, 30, 3, 1, &mut rng);
+        assert_eq!((times[1] - times[0]).num_seconds(), 15);
+        // already_sent_today=1, daily_limit=3 -> indices 0,1 stay day 0; index 2 rolls to day +1
+        assert!((times[2] - base).num_seconds() >= 86_400);
+        assert_eq!((times[3] - times[2]).num_seconds(), 15);
+    }
+
+    #[test]
+    fn test_email_pacing_already_at_daily_limit_rolls_first_email() {
+        let base = Utc::now();
+        let mut rng = StdRng::seed_from_u64(9);
+        let times = compute_email_schedule_times(3, base, 30, 30, 25, 30, 50, 50, &mut rng);
+        assert_eq!((times[0] - base).num_seconds(), 86_400);
+        assert_eq!((times[1] - times[0]).num_seconds(), 30);
+        assert_eq!((times[2] - times[1]).num_seconds(), 30);
+    }
 }

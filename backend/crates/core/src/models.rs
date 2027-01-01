@@ -29,6 +29,19 @@ pub struct ProfileDto {
     pub updated_at: DateTime<Utc>,
 }
 
+fn default_email_cooldown_min() -> i32 {
+    30
+}
+fn default_email_cooldown_max() -> i32 {
+    90
+}
+fn default_email_batch_size() -> i32 {
+    25
+}
+fn default_email_batch_pause() -> i32 {
+    30
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ProfileSettingsDto {
     pub profile_id: Uuid,
@@ -37,6 +50,14 @@ pub struct ProfileSettingsDto {
     pub daily_email_limit: i32,
     pub daily_whatsapp_limit: i32,
     pub max_concurrent_jobs: i32,
+    #[serde(default = "default_email_cooldown_min")]
+    pub email_cooldown_min_seconds: i32,
+    #[serde(default = "default_email_cooldown_max")]
+    pub email_cooldown_max_seconds: i32,
+    #[serde(default = "default_email_batch_size")]
+    pub email_batch_size: i32,
+    #[serde(default = "default_email_batch_pause")]
+    pub email_batch_pause_minutes: i32,
     pub notification_preferences_json: Value,
     pub automation_preferences_json: Value,
 }

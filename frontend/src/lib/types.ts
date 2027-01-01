@@ -41,6 +41,10 @@ export interface ProfileSettings {
   daily_email_limit: number;
   daily_whatsapp_limit: number;
   max_concurrent_jobs: number;
+  email_cooldown_min_seconds: number;
+  email_cooldown_max_seconds: number;
+  email_batch_size: number;
+  email_batch_pause_minutes: number;
   notification_preferences_json: Record<string, unknown>;
   automation_preferences_json: Record<string, unknown>;
 }

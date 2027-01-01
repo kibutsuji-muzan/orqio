@@ -94,6 +94,27 @@ export default function ProfileSettingsPage({
     if (!profile || !settings) return;
     setMsg(null);
     setErr(null);
+    if (
+      settings.email_cooldown_min_seconds < 0 ||
+      settings.email_cooldown_max_seconds < settings.email_cooldown_min_seconds ||
+      settings.email_cooldown_max_seconds > 86400
+    ) {
+      setErr("Cooldown must satisfy 0 <= Min <= Max <= 86400 seconds.");
+      return;
+    }
+    if (
+      settings.email_batch_size < 0 ||
+      settings.email_batch_size > 10000 ||
+      settings.email_batch_pause_minutes < 0 ||
+      settings.email_batch_pause_minutes > 1440
+    ) {
+      setErr("Batch size must be 0–10000 and batch pause must be 0–1440 minutes.");
+      return;
+    }
+    if (settings.max_concurrent_jobs < 1 || settings.daily_email_limit < 1 || settings.daily_whatsapp_limit < 1) {
+      setErr("Daily limits and max concurrent jobs must be at least 1.");
+      return;
+    }
     try {
       await api.updateProfile(profileId, {
         name: profile.name,
@@ -107,6 +128,10 @@ export default function ProfileSettingsPage({
         daily_email_limit: Number(settings.daily_email_limit),
         daily_whatsapp_limit: Number(settings.daily_whatsapp_limit),
         max_concurrent_jobs: Number(settings.max_concurrent_jobs),
+        email_cooldown_min_seconds: Number(settings.email_cooldown_min_seconds),
+        email_cooldown_max_seconds: Number(settings.email_cooldown_max_seconds),
+        email_batch_size: Number(settings.email_batch_size),
+        email_batch_pause_minutes: Number(settings.email_batch_pause_minutes),
       });
       await refreshProfiles();
       setMsg("Profile settings saved.");
@@ -241,12 +266,105 @@ export default function ProfileSettingsPage({
                   <Label>Max Concurrent Worker Jobs</Label>
                   <Input
                     type="number"
+                    min={1}
                     value={settings.max_concurrent_jobs}
                     onChange={(e) =>
                       setSettings({ ...settings, max_concurrent_jobs: Number(e.target.value) })
                     }
                   />
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border">
+              <CardHeader>
+                <CardTitle className="text-base">Email Cooldown &amp; Batch Pacing</CardTitle>
+                <CardDescription>
+                  Staggers campaign emails with randomized cooldown gaps and breaks between batches to protect sender reputation.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Min Cooldown Between Emails (sec)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={86400}
+                      value={settings.email_cooldown_min_seconds}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          email_cooldown_min_seconds: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Max Cooldown Between Emails (sec)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={86400}
+                      value={settings.email_cooldown_max_seconds}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          email_cooldown_max_seconds: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Batch Size (emails per batch, 0 = off)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      value={settings.email_batch_size}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          email_batch_size: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Pause Between Batches (minutes)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={1440}
+                      value={settings.email_batch_pause_minutes}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          email_batch_pause_minutes: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                {(() => {
+                  const minS = Math.max(0, Number(settings.email_cooldown_min_seconds) || 0);
+                  const maxS = Math.max(minS, Number(settings.email_cooldown_max_seconds) || 0);
+                  const avgS = (minS + maxS) / 2;
+                  const batchN = Math.max(0, Number(settings.email_batch_size) || 0);
+                  const pauseM = Math.max(0, Number(settings.email_batch_pause_minutes) || 0);
+                  const sampleN = 100;
+                  const breaks = batchN > 0 ? Math.floor((sampleN - 1) / batchN) : 0;
+                  const estMins = Math.round(((sampleN - 1) * avgS + breaks * pauseM * 60) / 60);
+                  return (
+                    <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground font-mono">
+                      1 email every {minS}–{maxS}s
+                      {batchN > 0 && pauseM > 0
+                        ? ` · ${batchN}/batch with ${pauseM}m break`
+                        : " · continuous (no batch break)"}
+                      {` · 100 emails ≈ ${estMins >= 60 ? `${(estMins / 60).toFixed(1)}h` : `${estMins}m`}`}
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
 

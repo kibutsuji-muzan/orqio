@@ -97,6 +97,10 @@ struct ProfileSettingsRow {
     daily_email_limit: i32,
     daily_whatsapp_limit: i32,
     max_concurrent_jobs: i32,
+    email_cooldown_min_seconds: i32,
+    email_cooldown_max_seconds: i32,
+    email_batch_size: i32,
+    email_batch_pause_minutes: i32,
     notification_preferences_json: Value,
     automation_preferences_json: Value,
 }
@@ -110,6 +114,10 @@ impl From<ProfileSettingsRow> for ProfileSettingsDto {
             daily_email_limit: r.daily_email_limit,
             daily_whatsapp_limit: r.daily_whatsapp_limit,
             max_concurrent_jobs: r.max_concurrent_jobs,
+            email_cooldown_min_seconds: r.email_cooldown_min_seconds,
+            email_cooldown_max_seconds: r.email_cooldown_max_seconds,
+            email_batch_size: r.email_batch_size,
+            email_batch_pause_minutes: r.email_batch_pause_minutes,
             notification_preferences_json: r.notification_preferences_json,
             automation_preferences_json: r.automation_preferences_json,
         }
@@ -282,7 +290,9 @@ pub async fn get_profile_settings(pool: &PgPool, profile_id: Uuid) -> AppResult<
     let row = sqlx::query_as::<_, ProfileSettingsRow>(
         r#"
         SELECT profile_id, default_channel, default_email_provider, daily_email_limit, daily_whatsapp_limit,
-               max_concurrent_jobs, notification_preferences_json, automation_preferences_json
+               max_concurrent_jobs, email_cooldown_min_seconds, email_cooldown_max_seconds,
+               email_batch_size, email_batch_pause_minutes,
+               notification_preferences_json, automation_preferences_json
         FROM profile_settings
         WHERE profile_id = $1
         "#,
@@ -296,6 +306,7 @@ pub async fn get_profile_settings(pool: &PgPool, profile_id: Uuid) -> AppResult<
         .ok_or_else(|| AppError::NotFound("Profile settings not found".into()))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn update_profile_settings(
     pool: &PgPool,
     profile_id: Uuid,
@@ -304,6 +315,10 @@ pub async fn update_profile_settings(
     daily_email_limit: Option<i32>,
     daily_whatsapp_limit: Option<i32>,
     max_concurrent_jobs: Option<i32>,
+    email_cooldown_min_seconds: Option<i32>,
+    email_cooldown_max_seconds: Option<i32>,
+    email_batch_size: Option<i32>,
+    email_batch_pause_minutes: Option<i32>,
     notification_preferences_json: Option<Value>,
     automation_preferences_json: Option<Value>,
 ) -> AppResult<ProfileSettingsDto> {
@@ -316,11 +331,17 @@ pub async fn update_profile_settings(
             daily_email_limit = COALESCE($4, daily_email_limit),
             daily_whatsapp_limit = COALESCE($5, daily_whatsapp_limit),
             max_concurrent_jobs = COALESCE($6, max_concurrent_jobs),
-            notification_preferences_json = COALESCE($7, notification_preferences_json),
-            automation_preferences_json = COALESCE($8, automation_preferences_json)
+            email_cooldown_min_seconds = COALESCE($7, email_cooldown_min_seconds),
+            email_cooldown_max_seconds = COALESCE($8, email_cooldown_max_seconds),
+            email_batch_size = COALESCE($9, email_batch_size),
+            email_batch_pause_minutes = COALESCE($10, email_batch_pause_minutes),
+            notification_preferences_json = COALESCE($11, notification_preferences_json),
+            automation_preferences_json = COALESCE($12, automation_preferences_json)
         WHERE profile_id = $1
         RETURNING profile_id, default_channel, default_email_provider, daily_email_limit, daily_whatsapp_limit,
-                  max_concurrent_jobs, notification_preferences_json, automation_preferences_json
+                  max_concurrent_jobs, email_cooldown_min_seconds, email_cooldown_max_seconds,
+                  email_batch_size, email_batch_pause_minutes,
+                  notification_preferences_json, automation_preferences_json
         "#,
     )
     .bind(profile_id)
@@ -329,6 +350,10 @@ pub async fn update_profile_settings(
     .bind(daily_email_limit)
     .bind(daily_whatsapp_limit)
     .bind(max_concurrent_jobs)
+    .bind(email_cooldown_min_seconds)
+    .bind(email_cooldown_max_seconds)
+    .bind(email_batch_size)
+    .bind(email_batch_pause_minutes)
     .bind(notification_preferences_json)
     .bind(automation_preferences_json)
     .fetch_optional(&mut *tx)

@@ -229,6 +229,20 @@ pub async fn duplicate_email_template(
     Ok(Json(dup))
 }
 
+fn with_name_aliases(mut vars: HashMap<String, String>) -> HashMap<String, String> {
+    if !vars.contains_key("full_name") {
+        if let Some(n) = vars.get("name").cloned() {
+            vars.insert("full_name".into(), n);
+        }
+    }
+    if !vars.contains_key("name") {
+        if let Some(fn_) = vars.get("full_name").cloned() {
+            vars.insert("name".into(), fn_);
+        }
+    }
+    vars
+}
+
 #[utoipa::path(
     post,
     path = "/profiles/{id}/templates/preview",
@@ -245,17 +259,18 @@ pub async fn preview_email_template(
     Json(req): Json<PreviewEmailTemplateRequest>,
 ) -> Result<Json<PreviewEmailTemplateResponse>, ApiError> {
     auth.require_profile_access(&state, id, "viewer").await?;
+    let vars = with_name_aliases(req.variables);
     let detected = extract_template_variables(&[&req.subject, &req.html_body, &req.text_body]);
     let missing: Vec<String> = detected
         .iter()
-        .filter(|v| !req.variables.contains_key(*v))
+        .filter(|v| !vars.contains_key(*v))
         .cloned()
         .collect();
 
     let allow_missing = !req.strict;
-    let subject = render_template_strict(&req.subject, &req.variables, allow_missing)?;
-    let html_body = render_template_strict(&req.html_body, &req.variables, allow_missing)?;
-    let text_body = render_template_strict(&req.text_body, &req.variables, allow_missing)?;
+    let subject = render_template_strict(&req.subject, &vars, allow_missing)?;
+    let html_body = render_template_strict(&req.html_body, &vars, allow_missing)?;
+    let text_body = render_template_strict(&req.text_body, &vars, allow_missing)?;
 
     Ok(Json(PreviewEmailTemplateResponse {
         subject,
@@ -286,9 +301,10 @@ pub async fn test_send_template(
 ) -> Result<Json<orqio_core::models::MessageJobDto>, ApiError> {
     auth.require_profile_access(&state, id, "operator").await?;
     let tpl = template_repo::get_email_template(&state.pool, id, template_id).await?;
-    let subject = render_template_strict(&tpl.subject, &req.variables, true)?;
-    let html_body = render_template_strict(&tpl.html_body, &req.variables, true)?;
-    let text_body = render_template_strict(&tpl.text_body, &req.variables, true)?;
+    let vars = with_name_aliases(req.variables);
+    let subject = render_template_strict(&tpl.subject, &vars, true)?;
+    let html_body = render_template_strict(&tpl.html_body, &vars, true)?;
+    let text_body = render_template_strict(&tpl.text_body, &vars, true)?;
 
     let job = queue_repo::enqueue_message_job(
         &state.pool,

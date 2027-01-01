@@ -50,6 +50,10 @@ pub struct UpdateProfileSettingsRequest {
     pub daily_email_limit: Option<i32>,
     pub daily_whatsapp_limit: Option<i32>,
     pub max_concurrent_jobs: Option<i32>,
+    pub email_cooldown_min_seconds: Option<i32>,
+    pub email_cooldown_max_seconds: Option<i32>,
+    pub email_batch_size: Option<i32>,
+    pub email_batch_pause_minutes: Option<i32>,
     pub notification_preferences_json: Option<Value>,
     pub automation_preferences_json: Option<Value>,
 }
@@ -282,6 +286,41 @@ pub async fn update_profile_settings(
     Json(req): Json<UpdateProfileSettingsRequest>,
 ) -> Result<Json<ProfileSettingsDto>, ApiError> {
     auth.require_profile_access(&state, id, "admin").await?;
+    if req.daily_email_limit.is_some_and(|v| v < 1 || v > 100_000)
+        || req.daily_whatsapp_limit.is_some_and(|v| v < 1 || v > 100_000)
+        || req.max_concurrent_jobs.is_some_and(|v| v < 1 || v > 64)
+    {
+        return Err(ApiError(orqio_core::AppError::Validation(
+            "Daily limits must be 1..=100000 and max_concurrent_jobs must be 1..=64".into(),
+        )));
+    }
+    if req.email_cooldown_min_seconds.is_some()
+        || req.email_cooldown_max_seconds.is_some()
+        || req.email_batch_size.is_some()
+        || req.email_batch_pause_minutes.is_some()
+    {
+        let current = profile_repo::get_profile_settings(&state.pool, id).await?;
+        let eff_min = req
+            .email_cooldown_min_seconds
+            .unwrap_or(current.email_cooldown_min_seconds);
+        let eff_max = req
+            .email_cooldown_max_seconds
+            .unwrap_or(current.email_cooldown_max_seconds);
+        let eff_batch = req.email_batch_size.unwrap_or(current.email_batch_size);
+        let eff_pause = req
+            .email_batch_pause_minutes
+            .unwrap_or(current.email_batch_pause_minutes);
+        if eff_min < 0 || eff_max < eff_min || eff_max > 86_400 {
+            return Err(ApiError(orqio_core::AppError::Validation(
+                "Cooldown must satisfy 0 <= min_seconds <= max_seconds <= 86400".into(),
+            )));
+        }
+        if eff_batch < 0 || eff_batch > 10_000 || eff_pause < 0 || eff_pause > 1_440 {
+            return Err(ApiError(orqio_core::AppError::Validation(
+                "Batch size must be 0..=10000 and batch pause must be 0..=1440 minutes".into(),
+            )));
+        }
+    }
     let updated = profile_repo::update_profile_settings(
         &state.pool,
         id,
@@ -290,6 +329,10 @@ pub async fn update_profile_settings(
         req.daily_email_limit,
         req.daily_whatsapp_limit,
         req.max_concurrent_jobs,
+        req.email_cooldown_min_seconds,
+        req.email_cooldown_max_seconds,
+        req.email_batch_size,
+        req.email_batch_pause_minutes,
         req.notification_preferences_json,
         req.automation_preferences_json,
     )
@@ -442,6 +485,10 @@ pub async fn import_profile_data(
         Some(bundle.settings.daily_email_limit),
         Some(bundle.settings.daily_whatsapp_limit),
         Some(bundle.settings.max_concurrent_jobs),
+        Some(bundle.settings.email_cooldown_min_seconds),
+        Some(bundle.settings.email_cooldown_max_seconds),
+        Some(bundle.settings.email_batch_size),
+        Some(bundle.settings.email_batch_pause_minutes),
         Some(bundle.settings.notification_preferences_json),
         Some(bundle.settings.automation_preferences_json),
     )

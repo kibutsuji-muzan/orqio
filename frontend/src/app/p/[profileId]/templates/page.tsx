@@ -29,7 +29,7 @@ export default function TemplatesPage({
   const [htmlBody, setHtmlBody] = useState("<p>Hi {{name}},</p><p>Welcome to {{company}}.</p>");
   const [textBody, setTextBody] = useState("Hi {{name}}, welcome to {{company}}.");
   const [status, setStatus] = useState("published");
-  const [sampleVars, setSampleVars] = useState('{"name":"Amina","company":"Orqio","email":"amina@example.com"}');
+  const [sampleVars, setSampleVars] = useState('{"name":"Amina","full_name":"Amina Khan","company":"Orqio","email":"amina@example.com"}');
   const [preview, setPreview] = useState<{
     subject: string;
     html_body: string;

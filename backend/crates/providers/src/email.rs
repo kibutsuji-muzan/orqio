@@ -238,8 +238,9 @@ fn build_mime_message(req: &EmailMessageRequest) -> AppResult<LettreMessage> {
         (None, true) => String::new(),
         (None, false) => format!("\n--\n{sig}"),
     };
-    let html_body = match (&req.html_body, sig.is_empty()) {
-        (Some(h), true) => Some(h.clone()),
+    let clean_html = req.html_body.as_deref().filter(|h| !h.trim().is_empty());
+    let html_body = match (clean_html, sig.is_empty()) {
+        (Some(h), true) => Some(h.to_string()),
         (Some(h), false) => Some(format!("{h}<br><br><div class=\"signature\">{sig}</div>")),
         (None, _) => None,
     };
@@ -502,5 +503,29 @@ impl EmailProvider for SmtpProvider {
             "SMTP connection verified for {}:{}",
             self.config.host, self.config.port
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_empty_html_body_sends_plain_text_only() {
+        let msg = build_mime_message(&EmailMessageRequest {
+            to: "recipient@example.com".into(),
+            from_name: Some("Kaifi Ansari".into()),
+            from_email: "sender@example.com".into(),
+            reply_to: None,
+            subject: "Quick note".into(),
+            html_body: Some("   ".into()),
+            text_body: Some("Hello world".into()),
+            signature: None,
+            attachments: vec![],
+        })
+        .unwrap();
+        let raw = String::from_utf8_lossy(&msg.formatted()).to_string();
+        assert!(raw.contains("text/plain"));
+        assert!(!raw.contains("text/html"));
     }
 }
